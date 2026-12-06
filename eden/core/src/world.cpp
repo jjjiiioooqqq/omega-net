@@ -5,11 +5,15 @@
 
 #include "eden/content.h"
 #include "eden/noise.h"
+#include "eden/settlements_api.h"
 
 namespace eden {
 
 #ifndef EDEN_HAS_SETTLEMENTS
+// Placeholder until the settlement layer is linked in (Gate B).
 class Settlements {};
+int settlementCount(const Settlements&) { return 0; }
+SettlementInfo settlementInfo(const Settlements&, int) { return {}; }
 #endif
 
 World::World() = default;

@@ -15,52 +15,16 @@
 
 #include "eden/content.h"
 #include "eden/parallel.h"
+#include "eden/sysinfo.h"
 #include "verify.h"
 #include "verify_world.h"
 
-#ifdef _WIN32
-#define NOMINMAX
-#include <windows.h>
-#include <psapi.h>
-#endif
 
 namespace eden::verify {
 
 std::vector<TestDef>& registry() {
     static std::vector<TestDef> r;
     return r;
-}
-
-size_t processRssBytes() {
-#ifdef _WIN32
-    PROCESS_MEMORY_COUNTERS pmc;
-    if (GetProcessMemoryInfo(GetCurrentProcess(), &pmc, sizeof pmc)) return size_t(pmc.WorkingSetSize);
-    return 0;
-#else
-    FILE* f = std::fopen("/proc/self/statm", "r");
-    if (!f) return 0;
-    long pages = 0, rss = 0;
-    if (std::fscanf(f, "%ld %ld", &pages, &rss) != 2) rss = 0;
-    std::fclose(f);
-    return size_t(rss) * 4096;
-#endif
-}
-
-size_t processPeakRssBytes() {
-#ifdef _WIN32
-    PROCESS_MEMORY_COUNTERS pmc;
-    if (GetProcessMemoryInfo(GetCurrentProcess(), &pmc, sizeof pmc)) return size_t(pmc.PeakWorkingSetSize);
-    return 0;
-#else
-    FILE* f = std::fopen("/proc/self/status", "r");
-    if (!f) return 0;
-    char line[256];
-    size_t kb = 0;
-    while (std::fgets(line, sizeof line, f))
-        if (std::strncmp(line, "VmHWM:", 6) == 0) kb = size_t(std::strtoull(line + 6, nullptr, 10));
-    std::fclose(f);
-    return kb * 1024;
-#endif
 }
 
 std::string fmtBytes(double b) {

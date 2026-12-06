@@ -4,6 +4,7 @@
 // verifier (Verify-Eden.ps1 / verify_eden.sh) fails when a required check is missing, skipped or
 // failed. Numerical-model checks and visual-review items are reported separately.
 #pragma once
+#include "eden/sysinfo.h"
 #include <chrono>
 #include <cmath>
 #include <cstdint>
@@ -120,8 +121,6 @@ struct Registrar {
     static void EDEN_CAT(test_fn_, __LINE__)(::eden::verify::Ctx & ctx)
 
 // helpers shared by test files
-size_t processRssBytes();
-size_t processPeakRssBytes();
 std::string fmtBytes(double b);
 double secondsSince(std::chrono::steady_clock::time_point t);
 std::string jsonArray(const std::vector<double>& v);

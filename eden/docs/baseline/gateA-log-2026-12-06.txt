@@ -1,0 +1,33 @@
+eden_verify: gates=A seed=0xc4abff437c5c97d2 quick=0 threads=4 platform=linux
+loaded cooked atlas content/eden_atlas_g7_s00000ede7a7e5a11_r512.bin
+world ready in 0.11 s (land 30.6%, rivers 48)
+[A] A.coords.frames — PCPF/geodetic/ENU frames, floating origin, Unreal boundary units
+   -> PASS (11 checks, 0 failed, 0.0 s)
+[A] A.sampler.coordinates — 120 random coordinates (6 faces x 5 altitude bands) plus poles, cube edges, corners and the antimeridian
+   -> PASS (4079 checks, 0 failed, 0.5 s)
+[A] A.sampler.coverage — Global terrain, coast and ocean coverage from the same query
+   -> PASS (14 checks, 0 failed, 0.1 s)
+[A] A.sampler.shoreline_bounded — Procedural shoreline stays within a bounded distance of the atlas coast
+   -> PASS (5 checks, 0 failed, 0.2 s)
+[A] A.tiles.border_match — Tile borders match at equal levels (bitwise heights) and morph onto coarser neighbours, across cube edges and corners
+   -> PASS (4 checks, 0 failed, 0.8 s)
+[A] A.tiles.shuffled_stability — Heights are identical after shuffled, multi-threaded load / evict / disk-cache / revisit cycles
+   -> PASS (102 checks, 0 failed, 0.5 s)
+[A] A.streaming.descents — Three continuous orbit-to-ground descents across regions (one from a cold cache), no holes, settles at ground detail
+      descent 0 (cold cache) region 4 -> (-2.1615, -122.8942): 900 frames, settle 0.17 s, max level 19, drawn 300, latency p50 17 ms p95 50 ms, generated 6608, disk hits 0, holes 0/35230 rays, CPU 435.9 MiB, GPU 319.1 MiB
+      descent 1 (warm-disk cache) region 3 -> (-12.6853, 133.4196): 900 frames, settle 0.17 s, max level 19, drawn 347, latency p50 17 ms p95 67 ms, generated 7521, disk hits 22, holes 2/25322 rays, CPU 504.5 MiB, GPU 355.1 MiB
+      FAIL: descent 1: no holes (2 of 25322 rays uncovered)
+      descent 2 (warm-disk cache) region 2 -> (38.8042, 110.5403): 900 frames, settle 0.17 s, max level 19, drawn 321, latency p50 17 ms p95 50 ms, generated 7417, disk hits 42, holes 0/31877 rays, CPU 469.0 MiB, GPU 324.3 MiB
+      FAIL: three descents completed
+   -> FAIL (22 checks, 2 failed, 47.0 s)
+[A] A.streaming.long_run_memory — Long multi-location run keeps resident memory bounded and revisited tiles identical
+   -> PASS (6 checks, 0 failed, 114.8 s)
+
+SUMMARY: 7 passed, 1 failed, 0 skipped, 0 missing  (164.0 s, peak RSS 659.4 MiB)
+  FAIL A.streaming.descents
+report: verify-out/gateA-baseline/report.json
+
+real	2m44.022s
+user	1m15.531s
+sys	0m11.762s
+exit=1

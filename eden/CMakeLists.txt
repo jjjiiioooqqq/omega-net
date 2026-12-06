@@ -8,7 +8,7 @@ if(NOT CMAKE_BUILD_TYPE)
   set(CMAKE_BUILD_TYPE Release CACHE STRING "" FORCE)
 endif()
 
-option(EDEN_BUILD_APP "Build the native SDL2/OpenGL workbench" ON)
+option(EDEN_BUILD_APP "Build the native SDL2/OpenGL workbench (viewer is work in progress; off by default)" OFF)
 option(EDEN_BUILD_TESTS "Build the headless verifier" ON)
 
 find_package(Threads REQUIRED)
@@ -30,6 +30,9 @@ file(GLOB EDEN_CORE_SRC CONFIGURE_DEPENDS ${CMAKE_CURRENT_SOURCE_DIR}/core/src/*
 add_library(eden_core STATIC ${EDEN_CORE_SRC})
 target_include_directories(eden_core PUBLIC ${CMAKE_CURRENT_SOURCE_DIR}/core/include ${CMAKE_CURRENT_SOURCE_DIR}/third_party)
 target_link_libraries(eden_core PUBLIC Threads::Threads)
+if(MINGW)
+  target_link_libraries(eden_core PUBLIC psapi)
+endif()
 
 # ------------------------------------------------------------------ Jolt Physics (MIT), local physics
 file(GLOB_RECURSE JOLT_SRC CONFIGURE_DEPENDS ${CMAKE_CURRENT_SOURCE_DIR}/third_party/jolt/Jolt/*.cpp)
