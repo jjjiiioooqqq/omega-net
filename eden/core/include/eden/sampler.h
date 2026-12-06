@@ -14,6 +14,10 @@
 
 namespace eden {
 
+// Bump when the sampler's rules change (terrain detail, shoreline, water, classification). Part of
+// every tile content key, so stale disk caches are never reused.
+constexpr uint32_t kSamplerVersion = 2;
+
 class SettlementIndex;  // optional structure layer (roads, pads, buildings, bridges)
 
 enum class WaterKind : uint8_t { None = 0, Ocean, Lake, River, SaltPan };

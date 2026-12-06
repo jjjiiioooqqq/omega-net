@@ -55,6 +55,7 @@ struct TileMesh {
     DVec3 boundCenter;       // bounding sphere (PCPF)
     double boundRadius = 0;
     double minElevation = 0, maxElevation = 0;
+    double maxSurface = 0;   // highest visible surface (terrain or water), metres
     double geometricError = 0;
     bool hasWater = false, hasLand = false;
     uint64_t contentHash = 0;

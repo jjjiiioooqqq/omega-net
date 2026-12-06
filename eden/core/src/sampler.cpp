@@ -8,6 +8,20 @@
 
 namespace eden {
 
+namespace {
+constexpr double kShoreBandKm = 3.5;   // shoreline stays within this distance of the atlas coast
+constexpr double kShoreReachKm = 60.0; // bounds are evaluated only this close to the coast
+inline double softMinK(double a, double b, double k) {
+    double m = std::min(a, b);
+    return m - k * std::log1p(std::exp(-std::fabs(a - b) / k));
+}
+inline double softMaxK(double a, double b, double k) {
+    double m = std::max(a, b);
+    return m + k * std::log1p(std::exp(-std::fabs(a - b) / k));
+}
+}  // namespace
+
+
 const char* waterKindName(WaterKind w) {
     switch (w) {
         case WaterKind::Ocean: return "ocean";
@@ -126,6 +140,39 @@ WorldSampler::Natural WorldSampler::natural(const DVec3& d, double minWl, bool w
         }
         E += ws * sum;
     }
+    // Keep the shoreline within a bounded band of the atlas coastline. The cubic B-spline elevation
+    // field smooths across coast cells, so on its own its zero contour can drift up to one atlas cell
+    // (~19 km) from the cooked land mask. Smooth one-sided bounds tied to the (noise-shifted) coast
+    // distance pin the coast to +/- kShoreBandKm while the fractal detail stays free inside the band.
+    {
+        const double cd = f.v[CubeField::CoastDist];
+        if (cd > -kShoreReachKm && cd < kShoreReachKm) {
+            double shift = 0;
+            {
+                double wl = 24000.0, amp = 1.4;
+                for (int o = 0; o < 4; ++o) {
+                    double fade = std::clamp((wl - 0.5 * minWl) / (0.5 * minWl), 0.0, 1.0);
+                    if (fade <= 0) break;
+                    double inv = 1.0 / wl;
+                    shift += amp * fade * gradientNoise3(px * inv, py * inv, pz * inv, sShore_ + 101u + uint64_t(o));
+                    wl *= 0.5;
+                    amp *= 0.55;
+                }
+            }
+            double y = cd + shift;  // km inland (negative = offshore)
+            const double B = kShoreBandKm;
+            // offshore upper bound: 0 at -B, falling 1.6 m/km beyond, rising steeply toward the coast
+            double x = -y;
+            double ub = x >= B ? -1.6 * (x - B) : 3000.0 * ((B - x) / B) * ((B - x) / B);
+            if (ub < 2600.0) E = softMinK(E, ub, 3.0);
+            // inland lower bound: 0 at +B, rising 0.8 m/km to 25 km, then released (no effect inland)
+            double lb;
+            if (y <= B) lb = -3000.0 * ((B - y) / B) * ((B - y) / B);
+            else if (y <= 25.0) lb = 0.8 * (y - B);
+            else lb = 0.8 * (25.0 - B) - 60.0 * (y - 25.0);
+            if (lb > -2600.0) E = softMaxK(E, lb, 3.0);
+        }
+    }
     // authored craters (any scale)
     for (auto& c : craters_) {
         double dm = centralAngle(d, c.dir) * kPlanetRadius;
@@ -199,7 +246,7 @@ WorldSampler::Natural WorldSampler::natural(const DVec3& d, double minWl, bool w
                     double depth = r0.depthM + (r1.depthM - r0.depthM) * bt;
                     double bed = r0.bedM + (r1.bedM - r0.bedM) * bt;
                     double w2 = 0.5 * w;
-                    double surface = bed + depth;
+                    double surface = std::max(bed + depth, kSeaLevel + 0.05);
                     double vs = 0.012 + 0.10 * f.v[CubeField::Roughness];
                     double prof;
                     if (dist < w2)
@@ -297,7 +344,7 @@ SurfaceSample WorldSampler::sampleTerrain(const DVec3& dirIn, const SampleOption
             }
         }
     }
-    if (E < kSeaLevel && (s.coastDistKm < 30.0 || s.atlasElevation < 0) && s.endorheic < 0.5) {
+    if (E < kSeaLevel && (s.coastDistKm < kShoreBandKm + 3.0 || s.atlasElevation < 0) && s.endorheic < 0.5) {
         if (!std::isfinite(ws) || ws < kSeaLevel) {
             ws = kSeaLevel;
             wk = WaterKind::Ocean;

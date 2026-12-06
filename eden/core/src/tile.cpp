@@ -75,17 +75,28 @@ std::shared_ptr<TileMesh> generateTile(const WorldSampler& ws, const TileKey& ke
 
     constexpr int G = kTileGrid + 2;  // with a one-vertex border ring
     std::vector<SurfaceSample> S(G * G);
-    std::vector<DVec3> P(G * G), D(G * G);
+    std::vector<DVec3> P(G * G), D(G * G), Din(G * G);
     for (int jj = 0; jj < G; ++jj)
         for (int ii = 0; ii < G; ++ii) {
             DVec3 d = tileVertexDir(key, ii - 1, jj - 1);
+            Din[jj * G + ii] = d;
             SurfaceSample s = ws.sampleTerrain(d, opt);
             D[jj * G + ii] = s.dir;
             P[jj * G + ii] = s.dir * (kPlanetRadius + s.elevation);
             S[jj * G + ii] = s;
         }
     DVec3 cdir = key.centerDir();
-    m->center = cdir * kPlanetRadius;
+    // centre the float offsets on the tile's own elevation range so that small tiles on high
+    // ground keep sub-millimetre precision
+    {
+        double lo = 1e30, hi = -1e30;
+        for (int j = 1; j <= kTileGrid; ++j)
+            for (int i = 1; i <= kTileGrid; ++i) {
+                lo = std::min(lo, S[j * G + i].elevation);
+                hi = std::max(hi, S[j * G + i].elevation);
+            }
+        m->center = cdir * (kPlanetRadius + 0.5 * (lo + hi));
+    }
     m->geometricError = tileGeometricError(L);
     m->terrain.resize(kTileVerts);
     m->elevation.resize(kTileGridVerts);
@@ -165,8 +176,9 @@ std::shared_ptr<TileMesh> generateTile(const WorldSampler& ws, const TileKey& ke
             for (int i = 0; i < kTileGrid; ++i) {
                 if (!isEdge(i, j) || (i & 1) || (j & 1)) continue;
                 int g = (j + 1) * G + (i + 1);
-                double hp = ws.sampleTerrain(D[g], optP).elevation;
-                parentPos[j * kTileGrid + i] = D[g] * (kPlanetRadius + hp);
+                // same input direction as the coarser neighbour's own vertex -> bitwise-equal result
+                SurfaceSample sp = ws.sampleTerrain(Din[g], optP);
+                parentPos[j * kTileGrid + i] = sp.dir * (kPlanetRadius + sp.elevation);
             }
         for (int j = 0; j < kTileGrid; ++j)
             for (int i = 0; i < kTileGrid; ++i) {
@@ -248,6 +260,10 @@ std::shared_ptr<TileMesh> generateTile(const WorldSampler& ws, const TileKey& ke
     m->boundRadius = r;
     m->minElevation = minE;
     m->maxElevation = maxE;
+    m->maxSurface = maxE;
+    if (m->hasWater)
+        for (int v = 0; v < kTileGridVerts; ++v)
+            if (waterDepth[v] > 0) m->maxSurface = std::max(m->maxSurface, length(waterPos[v]) - kPlanetRadius);
     m->contentHash = hashTileHeights(*m);
     m->genMillis = std::chrono::duration<double, std::milli>(std::chrono::steady_clock::now() - t0).count();
     return m;
@@ -275,11 +291,11 @@ struct TileFileHeader {
     uint32_t waterCount;
     uint32_t elevCount;
     double center[3], boundCenter[3];
-    double boundRadius, minE, maxE, geomErr;
+    double boundRadius, minE, maxE, geomErr, maxSurface;
     uint64_t contentHash;
     uint8_t hasWater, hasLand, pad[6];
 };
-constexpr uint32_t kTileFileVersion = 2;
+constexpr uint32_t kTileFileVersion = 3;
 }  // namespace
 
 bool saveTileMesh(const TileMesh& m, const std::string& path, uint64_t contentKey) {
@@ -300,6 +316,7 @@ bool saveTileMesh(const TileMesh& m, const std::string& path, uint64_t contentKe
     h.minE = m.minElevation;
     h.maxE = m.maxElevation;
     h.geomErr = m.geometricError;
+    h.maxSurface = m.maxSurface;
     h.contentHash = m.contentHash;
     h.hasWater = m.hasWater;
     h.hasLand = m.hasLand;
@@ -332,6 +349,7 @@ std::shared_ptr<TileMesh> loadTileMesh(const std::string& path, const TileKey& k
         m->minElevation = h.minE;
         m->maxElevation = h.maxE;
         m->geometricError = h.geomErr;
+        m->maxSurface = h.maxSurface;
         m->contentHash = h.contentHash;
         m->hasWater = h.hasWater;
         m->hasLand = h.hasLand;

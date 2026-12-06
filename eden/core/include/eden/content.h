@@ -8,13 +8,14 @@
 #include "eden/atlas.h"
 #include "eden/cubesphere.h"
 #include "eden/noise.h"
+#include "eden/sampler.h"
 
 namespace eden {
 
 enum class ContentLayer : uint32_t { TerrainTile = 1, WaterTile = 2, ObjectTile = 3, Settlement = 4, Collider = 5 };
 
 inline uint64_t contentKey(uint64_t seed, ContentLayer layer, uint64_t id) {
-    uint64_t h = hashCombine(seed, uint64_t(kGeneratorVersion));
+    uint64_t h = hashCombine(seed, uint64_t(kGeneratorVersion) * 1000003ULL + kSamplerVersion);
     h = hashCombine(h, uint64_t(layer));
     return hashCombine(h, id);
 }
