@@ -21,6 +21,7 @@ World::~World() = default;
 
 bool World::load(const std::string& contentDir, bool withSettlements, std::string* err) {
     auto t0 = std::chrono::steady_clock::now();
+    params.traceDir = contentDir + "/trace";
     std::string path = atlasPath(contentDir, params);
     bool existed = std::filesystem::exists(path);
     std::string l;

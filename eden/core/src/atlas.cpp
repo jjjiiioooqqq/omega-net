@@ -1,4 +1,5 @@
 #include "eden/atlas.h"
+#include "eden/trace.h"
 
 #include <algorithm>
 #include <array>
@@ -61,32 +62,6 @@ double angleToPolyline(const DVec3& p, const std::vector<DVec3>& pts, int* segIn
 namespace {
 
 constexpr double kKmPerRad = kPlanetRadius / 1000.0;
-
-struct Poly {
-    std::vector<LatLon> pts;
-    double minLat = 1e9, maxLat = -1e9, minLon = 1e9, maxLon = -1e9;
-    int region = 0;
-};
-
-bool pointInPolyPlanar(const std::vector<LatLon>& v, double lon, double lat) {
-    bool inside = false;
-    for (size_t i = 0, j = v.size() - 1; i < v.size(); j = i++) {
-        double yi = v[i].lat, yj = v[j].lat, xi = v[i].lon, xj = v[j].lon;
-        if (((yi > lat) != (yj > lat)) && (lon < (xj - xi) * (lat - yi) / (yj - yi) + xi)) inside = !inside;
-    }
-    return inside;
-}
-
-bool insidePoly(const Poly& p, double lon, double lat) {
-    if (lat < p.minLat || lat > p.maxLat) return false;
-    const double offs[3] = {0.0, 360.0, -360.0};
-    for (double off : offs) {
-        double l = lon + off;
-        if (l < p.minLon || l > p.maxLon) continue;
-        if (pointInPolyPlanar(p.pts, l, lat)) return true;
-    }
-    return false;
-}
 
 struct SPolyline {
     std::vector<DVec3> pts;
@@ -283,6 +258,7 @@ void bilinearCells(const CellGrid& g, const std::vector<const std::vector<float>
 
 uint64_t Atlas::contentKey() const {
     uint64_t h = hashCombine(params.seed, uint64_t(kGeneratorVersion));
+    h = hashCombine(h, traceHash);
     return hashCombine(h, uint64_t(params.resolution));
 }
 
@@ -343,20 +319,19 @@ bool bakeAtlas(const AtlasParams& P, Atlas& A, BakeReport* report) {
     parallelFor(0, N, [&](int64_t c) { dirs[size_t(c)] = g.cellDir(c); });
     NeighborTable nt = buildNeighbors(g);
 
-    // ---- polygons and authored features
-    std::vector<Poly> polys;
-    for (auto& c : L.continents) {
-        Poly p;
-        p.pts = c.outline;
-        p.region = int(c.region);
-        for (auto& q : p.pts) {
-            p.minLat = std::min(p.minLat, q.lat);
-            p.maxLat = std::max(p.maxLat, q.lat);
-            p.minLon = std::min(p.minLon, q.lon);
-            p.maxLon = std::max(p.maxLon, q.lon);
+    // ---- concept-atlas trace (land, region, relief and climate priors)
+    ConceptTrace T;
+    {
+        std::string terr;
+        if (!loadConceptTrace(P.traceDir, T, &terr)) {
+            if (report) report->log = "atlas bake failed: " + terr;
+            return false;
         }
-        polys.push_back(p);
     }
+    A.traceHash = T.hash;
+    log << "trace " << P.traceDir << " (" << T.w << "x" << T.h << ", hash " << std::hex << T.hash << std::dec << "); ";
+
+    // ---- authored features
     std::vector<SPolyline> ridges, oridges, trenches;
     for (auto& r : L.ridges) ridges.push_back(makePolyline(r.path));
     for (auto& r : L.oceanRidges) oridges.push_back(makePolyline(r.path));
@@ -365,31 +340,36 @@ bool bakeAtlas(const AtlasParams& P, Atlas& A, BakeReport* report) {
     for (auto& a : L.anchors)
         if (a.coastal) coastalAnchors.push_back(unitFromLatLon(a.pos.lat, a.pos.lon));
 
-    // ---- 1. land mask from warped polygon tests
+    // ---- 1. land mask from the traced concept atlas, with a small domain warp so that coastlines
+    //         are natural at the atlas cell size; region from the nearest traced land texel.
     std::vector<uint8_t> polyLand(size_t(N), 0);
     std::vector<uint8_t> region(size_t(N), 0);
+    std::vector<float> pRelief(size_t(N), 0.f), pLandW(size_t(N), 0.f), pTemp(size_t(N), 0.f), pMoist(size_t(N), 0.f),
+        pVolc(size_t(N), 0.f);
     const uint64_t sw1 = seedFor("warp.lo"), sw2 = seedFor("warp.mid");
     parallelFor(0, N, [&](int64_t c) {
         const DVec3& d = dirs[size_t(c)];
-        FbmParams lo{3200e3, 4, 2.0, 0.5}, mid{700e3, 3, 2.0, 0.5}, hi{260e3, 3, 2.0, 0.55};
+        FbmParams mid{900e3, 3, 2.0, 0.5}, hi{240e3, 3, 2.0, 0.55};
         const uint64_t sw3 = sw2 ^ 0x5DEECE66DULL;
-        DVec3 w{fbmSphere(d, lo, sw1) * 0.026 + fbmSphere(d, mid, sw2) * 0.013 + fbmSphere(d, hi, sw3) * 0.0065,
-                fbmSphere(d, lo, sw1 + 11) * 0.026 + fbmSphere(d, mid, sw2 + 11) * 0.013 + fbmSphere(d, hi, sw3 + 11) * 0.0065,
-                fbmSphere(d, lo, sw1 + 23) * 0.026 + fbmSphere(d, mid, sw2 + 23) * 0.013 + fbmSphere(d, hi, sw3 + 23) * 0.0065};
+        DVec3 w{fbmSphere(d, mid, sw1) * 0.0030 + fbmSphere(d, hi, sw3) * 0.0016,
+                fbmSphere(d, mid, sw1 + 11) * 0.0030 + fbmSphere(d, hi, sw3 + 11) * 0.0016,
+                fbmSphere(d, mid, sw1 + 23) * 0.0030 + fbmSphere(d, hi, sw3 + 23) * 0.0016};
         double fade = 1.0;
-        for (auto& a : coastalAnchors) fade = std::min(fade, smoothstep(60.0, 420.0, centralAngle(d, a) * kKmPerRad));
+        for (auto& a : coastalAnchors) fade = std::min(fade, smoothstep(40.0, 260.0, centralAngle(d, a) * kKmPerRad));
         DVec3 dw = normalize(d + w * fade);
         GeoCoord gc = pcpfToGeo(dw * kPlanetRadius);
-        int reg = 0;
-        for (auto& p : polys)
-            if (insidePoly(p, gc.lonDeg, gc.latDeg)) {
-                reg = p.region;
-                break;
-            }
-        if (!reg && gc.latDeg < L.southCapLat(gc.lonDeg)) reg = int(RegionId::Rimeshield);
-        if (!reg && gc.latDeg > L.northCapLat(gc.lonDeg)) reg = int(RegionId::Hoarcap);
-        polyLand[size_t(c)] = reg ? 1 : 0;
+        bool isLand = T.landnessAt(gc.latDeg, gc.lonDeg) > 0.5;
+        int reg = isLand ? T.regionNear(gc.latDeg, gc.lonDeg, 6) : 0;
+        if (isLand && !reg) reg = int(RegionId::SunderIsles);
+        polyLand[size_t(c)] = isLand ? 1 : 0;
         region[size_t(c)] = uint8_t(reg);
+        pRelief[size_t(c)] = float(T.reliefAt(gc.latDeg, gc.lonDeg));
+        double lw, pt, pm, pv;
+        T.priors(gc.latDeg, gc.lonDeg, lw, pt, pm, pv);
+        pLandW[size_t(c)] = float(lw);
+        pTemp[size_t(c)] = float(pt);
+        pMoist[size_t(c)] = float(pm);
+        pVolc[size_t(c)] = float(pv);
     });
 
     // ---- 2. signed distance to authored coast
@@ -414,12 +394,20 @@ bool bakeAtlas(const AtlasParams& P, Atlas& A, BakeReport* report) {
             double dk = std::max(0.0, double(d1[size_t(c)]));
             double cn = 0.5 + 0.5 * fbmSphere(d, {1300e3, 3, 2.0, 0.5}, sCoast);
             z = 3.0 + (20.0 + 130.0 * cn) * (1.0 - std::exp(-dk / 75.0)) + 0.10 * dk;
+            // traced relief: the map's mountain and highland belts become ridged ranges
+            double mtn = smoothstep(0.10, 0.80, double(pRelief[size_t(c)]));
+            if (mtn > 0) {
+                double rn = ridgedSphere(d, {380e3, 5, 2.0, 0.5}, sRidgeN + 7);
+                z += 3500.0 * std::pow(mtn, 1.3) * (0.40 + 0.60 * rn) * smoothstep(0.0, 30.0, dk);
+                ridgeInf = std::max(ridgeInf, mtn);
+            }
             // broad hills and secondary ranges everywhere on land
             z += fbmSphere(d, {950e3, 6, 2.0, 0.52}, sHills) * (35.0 + 0.30 * z) * smoothstep(0.0, 60.0, dk);
             double minor = ridgedSphere(d, {1500e3, 5, 2.0, 0.5}, sMinor);
             double minorAmp = smoothstep(0.42, 0.85, minor) * smoothstep(40.0, 260.0, dk);
-            z += 1400.0 * minorAmp;
-            ridgeInf = std::max(ridgeInf, minorAmp * 0.8);
+            z += 600.0 * minorAmp * (1.0 - 0.6 * mtn);
+            ridgeInf = std::max(ridgeInf, minorAmp * 0.6);
+            v = std::max(v, double(pVolc[size_t(c)]));
             for (size_t i = 0; i < ridges.size(); ++i) {
                 const RidgeDef& R = L.ridges[i];
                 double capKm = (centralAngle(d, ridges[i].cap) - ridges[i].capAngle) * kKmPerRad;
@@ -526,9 +514,15 @@ bool bakeAtlas(const AtlasParams& P, Atlas& A, BakeReport* report) {
     const uint64_t sTemp = seedFor("temperature"), sMoist = seedFor("moisture");
     parallelFor(0, N, [&](int64_t c) {
         const DVec3& d = dirs[size_t(c)];
-        double latAbs = std::fabs(std::asin(std::clamp(d.z, -1.0, 1.0)) * kRadToDeg);
-        double T = 27.0 - 45.0 * std::pow(latAbs / 90.0, 1.6) + 2.5 * fbmSphere(d, {1800e3, 3, 2.0, 0.5}, sTemp);
-        temp[size_t(c)] = float(T);
+        double latDeg = std::asin(std::clamp(d.z, -1.0, 1.0)) * kRadToDeg;
+        double latAbs = std::fabs(latDeg);
+        // Eden's southern hemisphere is milder than its north (warm austral circulation): the
+        // traced map puts deserts and forests at 55-80 S.
+        double Tl = latDeg >= 0 ? 27.0 - 45.0 * std::pow(latAbs / 90.0, 1.6) : 27.0 - 30.0 * std::pow(latAbs / 90.0, 2.2);
+        Tl += 2.5 * fbmSphere(d, {1800e3, 3, 2.0, 0.5}, sTemp);
+        double lw = pLandW[size_t(c)];
+        double wT = land[size_t(c)] ? 0.85 * lw : 0.45 * lw;
+        temp[size_t(c)] = float(Tl * (1.0 - wT) + double(pTemp[size_t(c)]) * wT);
         double m = moistureBelt(latAbs);
         double ck = std::max(0.0, double(coast[size_t(c)]));
         m *= 0.55 + 0.45 * std::exp(-ck / 1400.0);
@@ -551,6 +545,10 @@ bool bakeAtlas(const AtlasParams& P, Atlas& A, BakeReport* report) {
             m += 0.08 * smoothstep(800.0, 2500.0, here) * (1 - shadow);  // windward/orographic gain
         }
         m += 0.13 * fbmSphere(d, {1100e3, 4, 2.0, 0.5}, sMoist);
+        if (land[size_t(c)]) {
+            double wM = 0.80 * lw;
+            m = m * (1.0 - wM) + double(pMoist[size_t(c)]) * wM;
+        }
         moist[size_t(c)] = float(std::clamp(m, 0.02, 1.0));
     });
 
@@ -887,7 +885,8 @@ struct AtlasHeader {
     uint32_t generatorVersion;
     uint64_t seed;
     int32_t resolution;
-    uint32_t reserved[7];
+    uint64_t traceHash;
+    uint32_t reserved[5];
 };
 template <class T>
 bool writeVec(FILE* f, const std::vector<T>& v) {
@@ -913,6 +912,7 @@ bool saveAtlas(const Atlas& A, const std::string& path) {
     h.generatorVersion = kGeneratorVersion;
     h.seed = A.params.seed;
     h.resolution = A.params.resolution;
+    h.traceHash = A.traceHash;
     bool ok = fwrite(&h, sizeof h, 1, f) == 1;
     ok = ok && writeVec(f, A.elevation) && writeVec(f, A.filled) && writeVec(f, A.temperature) && writeVec(f, A.moisture) &&
          writeVec(f, A.volcanic) && writeVec(f, A.coastDist) && writeVec(f, A.roughness) && writeVec(f, A.endorheic) &&
@@ -936,9 +936,19 @@ bool loadAtlas(const std::string& path, const AtlasParams& P, Atlas& A, std::str
         if (err) *err = "atlas header mismatch (version/seed/resolution) in " + path;
         return false;
     }
+    if (!P.traceDir.empty()) {
+        bool have = false;
+        uint64_t th = hashTraceFiles(P.traceDir, &have);
+        if (have && th != h.traceHash) {
+            fclose(f);
+            if (err) *err = "atlas was baked from a different concept trace than " + P.traceDir;
+            return false;
+        }
+    }
     A = Atlas();
     A.params = P;
     A.grid.n = P.resolution;
+    A.traceHash = h.traceHash;
     uint64_t N = uint64_t(A.grid.count());
     ok = readVec(f, A.elevation, N) && readVec(f, A.filled, N) && readVec(f, A.temperature, N) && readVec(f, A.moisture, N) &&
          readVec(f, A.volcanic, N) && readVec(f, A.coastDist, N) && readVec(f, A.roughness, N) && readVec(f, A.endorheic, N) &&

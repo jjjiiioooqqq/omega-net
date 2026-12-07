@@ -1,5 +1,5 @@
 // eden_cook: bakes the versioned coarse atlas into content/ and writes an overview image.
-//   eden_cook [--out content] [--seed N] [--res 512] [--overview overview.png] [--force]
+//   eden_cook [--out content] [--trace content/trace] [--seed N] [--res 512] [--overview overview.png] [--force]
 #include <cstdio>
 #include <cstdlib>
 #include <cstring>
@@ -54,6 +54,7 @@ int main(int argc, char** argv) {
     std::string out = "content", overview;
     AtlasParams p;
     bool force = false;
+    std::string probe;  // "lat,lon;lat,lon;..." -> print the world query at each point
     int ow = 2048;
     for (int i = 1; i < argc; ++i) {
         std::string a = argv[i];
@@ -63,13 +64,19 @@ int main(int argc, char** argv) {
         else if (a == "--overview" && i + 1 < argc) overview = argv[++i];
         else if (a == "--overview-width" && i + 1 < argc) ow = std::atoi(argv[++i]);
         else if (a == "--force") force = true;
+        else if (a == "--trace" && i + 1 < argc) p.traceDir = argv[++i];
+        else if (a == "--probe" && i + 1 < argc) probe = argv[++i];
     }
+    if (p.traceDir == AtlasParams().traceDir) p.traceDir = out + "/trace";
     std::string path = atlasPath(out, p);
     Atlas atlas;
     std::string log;
     if (force) {
         BakeReport rep;
-        bakeAtlas(p, atlas, &rep);
+        if (!bakeAtlas(p, atlas, &rep)) {
+            std::fprintf(stderr, "%s\n", rep.log.c_str());
+            return 1;
+        }
         saveAtlas(atlas, path);
         log = rep.log + " -> " + path;
     } else {
@@ -82,6 +89,21 @@ int main(int argc, char** argv) {
         const RiverInfo& r = atlas.majorRivers[i];
         std::printf("  %-22s %7.0f km  discharge %9.0f  -> %s\n", r.name.c_str(), r.lengthKm, r.discharge,
                     r.terminusName.c_str());
+    }
+    if (!probe.empty()) {
+        WorldSampler ws(atlas);
+        size_t pos = 0;
+        while (pos < probe.size()) {
+            size_t e = probe.find(';', pos);
+            std::string item = probe.substr(pos, e == std::string::npos ? std::string::npos : e - pos);
+            pos = e == std::string::npos ? probe.size() : e + 1;
+            double la = 0, lo = 0;
+            if (std::sscanf(item.c_str(), "%lf,%lf", &la, &lo) != 2) continue;
+            SurfaceSample s = ws.sampleGeo(la, lo, SampleDetail::Ground);
+            std::printf("probe %8.3f %9.3f  elev %8.1f m  water %-6s depth %7.1f m  biome %-18s region %-12s coast %7.1f km\n", la,
+                        lo, s.elevation, waterKindName(s.water), s.waterDepth, biomeInfo(s.biome).name, regionName(s.region),
+                        s.coastDistKm);
+        }
     }
     if (!overview.empty()) {
         WorldSampler ws(atlas);

@@ -1,0 +1,81 @@
+{
+ "source": "eden/reference/eden_concept_atlas.webp",
+ "trace_version": 1,
+ "projection": {
+  "type": "mercator",
+  "px_per_rad": 244.46199258915124,
+  "x_hullfall": 1223.5,
+  "lon_hullfall": 114.0,
+  "y_equator": 301.97,
+  "map_lat_top": 57.574936158710706,
+  "map_lat_bottom": -84.02895796582507
+ },
+ "raster": {
+  "width": 2048,
+  "height": 1024,
+  "layout": "equirectangular, row 0 = 90N, col 0 = 180W"
+ },
+ "classes": [
+  "ocean",
+  "bluegreen",
+  "crimson",
+  "marsh",
+  "desert",
+  "volcanic",
+  "highland",
+  "frost"
+ ],
+ "regions": {
+  "Orison": 1,
+  "Morrow": 2,
+  "Vesper": 3,
+  "Tarn": 4,
+  "Kesh": 5,
+  "Aster": 6,
+  "Rimeshield": 7,
+  "Hoarcap": 8,
+  "LanternArchipelago": 9,
+  "SunderIsles": 10,
+  "EmberChain": 11
+ },
+ "vents": [
+  {
+   "px": [
+    1163.5,
+    182.1
+   ],
+   "lat": 27.035,
+   "lon": 99.932,
+   "pixels": 92
+  },
+  {
+   "px": [
+    1251.5,
+    578.5
+   ],
+   "lat": -54.235,
+   "lon": 120.562,
+   "pixels": 42
+  },
+  {
+   "px": [
+    174.9,
+    727.3
+   ],
+   "lat": -70.088,
+   "lon": -131.767,
+   "pixels": 66
+  },
+  {
+   "px": [
+    200.4,
+    789.9
+   ],
+   "lat": -74.521,
+   "lon": -125.794,
+   "pixels": 61
+  }
+ ],
+ "land_fraction_map_px": 0.5053546426971326,
+ "land_fraction_globe": 0.39029455184936523
+}

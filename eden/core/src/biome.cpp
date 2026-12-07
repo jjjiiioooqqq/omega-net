@@ -13,7 +13,7 @@ const BiomeInfo kBiomes[int(Biome::Count)] = {
     {"Cinderfield", "Volcanic terrain", {0.10f, 0.08f, 0.08f}, 0.6f, 3},
     {"Mirefringe", "Coastal wetlands", {0.14f, 0.30f, 0.19f}, 5.0f, 4},
     {"Saltglass", "Salt desert / pans", {0.84f, 0.82f, 0.76f}, 0.1f, 5},
-    {"Ochre Steppe", "Dry amber steppe", {0.62f, 0.44f, 0.17f}, 1.2f, 6},
+    {"Silicate Desert", "Dry silicate desert", {0.66f, 0.50f, 0.30f}, 1.2f, 6},
     {"Umbral Weald", "Violet fungal forest", {0.30f, 0.13f, 0.42f}, 7.0f, 7},
     {"Frostmoss", "Cold tundra", {0.52f, 0.60f, 0.55f}, 0.8f, 8},
     {"Shelf Sea", "Continental shelf", {0.30f, 0.38f, 0.33f}, 0.0f, 0},

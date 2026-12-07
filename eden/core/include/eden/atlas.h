@@ -15,11 +15,14 @@
 namespace eden {
 
 constexpr uint32_t kAtlasFormatVersion = 3;
-constexpr uint32_t kGeneratorVersion = 7;  // bump when generation rules change; part of every content key
+constexpr uint32_t kGeneratorVersion = 8;  // bump when generation rules change; part of every content key
 
 struct AtlasParams {
     uint64_t seed = 0x00EDE7A7E5A11ULL;
     int resolution = 512;  // cells per cube-face edge (~19.5 km cells)
+    // Concept-atlas trace rasters (land, biome family, relief, region priors). Not part of the
+    // seed: the files' hash is stored in the cooked atlas and folded into every content key.
+    std::string traceDir = "content/trace";
 };
 
 enum AtlasFlag : uint8_t {
@@ -99,6 +102,7 @@ struct Atlas {
     std::vector<uint32_t> riverCellArcs;
     std::vector<RiverInfo> majorRivers;
     double landFraction = 0;
+    uint64_t traceHash = 0;  // hash of the concept-trace rasters the atlas was baked from
 
     uint64_t contentKey() const;
     FieldSample sample(const DVec3& dir) const;
