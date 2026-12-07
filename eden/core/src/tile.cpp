@@ -16,10 +16,11 @@ double tileGeometricError(int level) {
     double sp = tileVertexSpacing(level);
     double th = sp / kPlanetRadius;
     double sag = kPlanetRadius * th * th / 8.0;
-    // Colour and normals are stored per vertex, so coarse tiles must also be refined until one vertex
-    // spacing covers only a few pixels (texel term). Below ~2 km spacing the renderer adds procedural
-    // detail and the height error dominates, so ground-level selection is unchanged.
-    double texel = 0.35 * sp * std::min(1.0, sp / 2000.0);
+    // Colour and normals are stored per vertex, so coarse (planet-scale) tiles must also be refined
+    // until one vertex spacing covers only a few pixels (texel term). The term fades out below ~10 km
+    // spacing, where the height error dominates, so regional and ground selection is unchanged.
+    double f = std::min(1.0, sp / 10000.0);
+    double texel = 0.35 * sp * f * f;
     return std::min(0.12 * sp, 4000.0) + sag + texel;
 }
 

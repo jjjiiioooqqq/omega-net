@@ -26,7 +26,12 @@ using namespace eden::verify;
 
 namespace {
 
+#if defined(__MINGW32__)
+// MinGW builds use the C99 stdio (__USE_MINGW_ANSI_STDIO), so check formats as GNU printf
+std::string fmt(const char* f, ...) __attribute__((format(gnu_printf, 1, 2)));
+#else
 std::string fmt(const char* f, ...) __attribute__((format(printf, 1, 2)));
+#endif
 std::string fmt(const char* f, ...) {
     char b[512];
     va_list ap;
@@ -656,18 +661,64 @@ void checkCoverage(TileStreamer& st, const WorldSampler& ws, const ViewCamera& c
             };
             double t;
             if (!sphereHit(kPlanetRadius, t)) continue;
+            // Visible surface along the ray, sampled with the band limit the drawn tiles have at that
+            // distance (a smoother surface would put close-range hits in tiles whose real geometry is
+            // out of view).
+            auto surfaceAt = [&](const DVec3& d, double tt) {
+                SampleOptions so;
+                so.minWavelength = std::clamp(tt * 0.0015, 1.0, 2000.0);
+                so.structures = false;
+                so.classify = false;
+                SurfaceSample s = ws.sampleTerrain(d, so);
+                return s.waterDepth > 0 && std::isfinite(s.waterSurface) ? std::max(s.elevation, s.waterSurface) : s.elevation;
+            };
+            auto gapAt = [&](double tt, DVec3& d) {  // ray height above the surface at distance tt
+                DVec3 p = cam.position + dir * tt;
+                double r = length(p);
+                d = p / r;
+                return (r - kPlanetRadius) - surfaceAt(d, tt);
+            };
+            // cheap fixed-point iteration first (exact on gentle terrain) ...
             DVec3 hit = normalize(cam.position + dir * t);
             bool lost = false;
             for (int it = 0; it < 6; ++it) {
-                SurfaceSample s = ws.sample(hit, SampleDetail::Regional);
-                double h = s.waterDepth > 0 ? std::max(s.elevation, s.waterSurface) : s.elevation;
+                double h = surfaceAt(hit, t);
                 if (!sphereHit(kPlanetRadius + h, t)) {
                     lost = true;
                     break;
                 }
                 hit = normalize(cam.position + dir * t);
             }
-            if (lost) continue;
+            DVec3 hd;
+            if (lost || std::fabs(gapAt(t, hd)) > 0.5 + 0.002 * t) {
+                // ... and a conservative march with bisection where it did not converge (rough terrain
+                // near the camera): steps never exceed the gap divided by a slope bound.
+                double t0 = 0.25;
+                DVec3 d0;
+                double g0 = gapAt(t0, d0);
+                if (g0 <= 0) continue;  // camera at or below the surface here
+                bool found = false;
+                for (int i = 0; i < 600 && t0 < 4.0e6; ++i) {
+                    double t1 = t0 + std::max(0.25, g0 / 2.6);
+                    DVec3 d1;
+                    double g1 = gapAt(t1, d1);
+                    if (g1 <= 0) {
+                        for (int b = 0; b < 24; ++b) {
+                            double tm = 0.5 * (t0 + t1);
+                            DVec3 dm;
+                            if (gapAt(tm, dm) > 0) t0 = tm;
+                            else t1 = tm;
+                        }
+                        t = t1;
+                        hit = normalize(cam.position + dir * t);
+                        found = true;
+                        break;
+                    }
+                    t0 = t1;
+                    g0 = g1;
+                }
+                if (!found) continue;  // grazing ray that leaves without hitting the surface
+            }
             fc.rays++;
             bool covered = false;
             for (int lv = 0; lv <= kMaxTileLevel && !covered; ++lv) covered = drawn.count(tileAt(hit, lv).packed()) != 0;
@@ -679,6 +730,21 @@ void checkCoverage(TileStreamer& st, const WorldSampler& ws, const ViewCamera& c
                     std::fprintf(stderr, "HOLE ray(%d,%d) hit (%.5f,%.5f) cam (%.5f,%.5f,%.0f)\n", x, y, g.latDeg, g.lonDeg, c.latDeg,
                                  c.lonDeg, c.elevation);
                     for (int lv = 0; lv <= 19; ++lv) std::fprintf(stderr, "   %s\n", st.debugTile(tileAt(hit, lv), cam).c_str());
+                    TileKey k19 = tileAt(hit, kMaxTileLevel);
+                    for (int lv = kMaxTileLevel; lv >= 0; --lv) {
+                        TileKey kk = tileAt(hit, lv);
+                        auto m = st.resident(kk);
+                        if (!m) continue;
+                        DVec3 hp = cam.position + dir * t;
+                        DVec3 rc = m->boundCenter - cam.position;
+                        DVec3 f2 = normalize(cam.forward), r2 = normalize(cross(f2, cam.up)), u2 = cross(r2, f2);
+                        std::fprintf(stderr, "   L%d mesh: hit-to-boundCenter %.2f m vs radius %.2f m; t %.2f m; elev range %.1f..%.1f; "
+                                     "bound centre in cam frame (r %.2f, u %.2f, f %.2f)\n",
+                                     lv, length(hp - m->boundCenter), m->boundRadius, t, m->minElevation, m->maxElevation,
+                                     dot(rc, r2), dot(rc, u2), dot(rc, f2));
+                        break;
+                    }
+                    (void)k19;
                 }
             }
         }

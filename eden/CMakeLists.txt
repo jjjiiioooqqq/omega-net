@@ -21,6 +21,8 @@ else()
 endif()
 
 if(MINGW)
+  # C99 printf family (%zu, %lld) instead of the old msvcrt one
+  add_compile_definitions(__USE_MINGW_ANSI_STDIO=1)
   # Self-contained executables: no libstdc++/libgcc/winpthread DLLs to ship.
   set(CMAKE_EXE_LINKER_FLAGS "${CMAKE_EXE_LINKER_FLAGS} -static-libgcc -static-libstdc++ -static")
 endif()
@@ -110,7 +112,8 @@ if(EDEN_BUILD_APP)
       target_link_libraries(EdenWorkbench PRIVATE eden_physics)
     endif()
     if(MINGW)
-      target_link_libraries(EdenWorkbench PRIVATE SDL2::SDL2main SDL2::SDL2 psapi)
+      # same order as SDL's own link line (-lmingw32 -lSDL2main -lSDL2): WinMain comes from SDL2main
+      target_link_libraries(EdenWorkbench PRIVATE mingw32 SDL2::SDL2main SDL2::SDL2 psapi)
     endif()
   endif()
 endif()

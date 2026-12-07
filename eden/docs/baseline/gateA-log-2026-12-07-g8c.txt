@@ -1,0 +1,30 @@
+eden_verify: gates=A seed=0x66fe9bc2e0799a40 quick=0 threads=4 platform=linux
+loaded cooked atlas content/eden_atlas_g8_s00000ede7a7e5a11_r512.bin
+world ready in 0.15 s (land 45.2%, rivers 48)
+[A] A.coords.frames — PCPF/geodetic/ENU frames, floating origin, Unreal boundary units
+   -> PASS (11 checks, 0 failed, 0.0 s)
+[A] A.sampler.coordinates — 120 random coordinates (6 faces x 5 altitude bands) plus poles, cube edges, corners and the antimeridian
+   -> PASS (4093 checks, 0 failed, 0.7 s)
+[A] A.sampler.coverage — Global terrain, coast and ocean coverage from the same query
+   -> PASS (14 checks, 0 failed, 0.1 s)
+[A] A.sampler.shoreline_bounded — Procedural shoreline stays within a bounded distance of the atlas coast
+   -> PASS (5 checks, 0 failed, 0.3 s)
+[A] A.tiles.border_match — Tile borders match at equal levels (bitwise heights) and morph onto coarser neighbours, across cube edges and corners
+   -> PASS (4 checks, 0 failed, 1.0 s)
+[A] A.tiles.shuffled_stability — Heights are identical after shuffled, multi-threaded load / evict / disk-cache / revisit cycles
+   -> PASS (102 checks, 0 failed, 0.6 s)
+[A] A.streaming.descents — Three continuous orbit-to-ground descents across regions (one from a cold cache), no holes, settles at ground detail
+      descent 0 (cold cache) region 2 -> (-10.7703, 22.0694): 900 frames, settle 0.17 s, max level 19, drawn 281, latency p50 17 ms p95 50 ms, generated 7488, disk hits 0, holes 0/35465 rays, CPU 492.8 MiB, GPU 398.0 MiB
+      descent 1 (warm-disk cache) region 5 -> (10.6131, 100.9388): 900 frames, settle 0.17 s, max level 19, drawn 263, latency p50 17 ms p95 66 ms, generated 6337, disk hits 251, holes 0/35474 rays, CPU 451.6 MiB, GPU 377.5 MiB
+      descent 2 (warm-disk cache) region 1 -> (-30.1337, -22.4350): 900 frames, settle 0.17 s, max level 19, drawn 307, latency p50 17 ms p95 66 ms, generated 6628, disk hits 451, holes 0/35497 rays, CPU 594.6 MiB, GPU 488.1 MiB
+   -> PASS (22 checks, 0 failed, 47.1 s)
+[A] A.streaming.long_run_memory — Long multi-location run keeps resident memory bounded and revisited tiles identical
+   -> PASS (6 checks, 0 failed, 115.7 s)
+
+SUMMARY: 8 passed, 0 failed, 0 skipped, 0 missing  (165.6 s, peak RSS 763.5 MiB)
+report: verify-out/gateA-g8c/report.json
+
+real	2m45.671s
+user	1m54.220s
+sys	0m15.614s
+exit 0
