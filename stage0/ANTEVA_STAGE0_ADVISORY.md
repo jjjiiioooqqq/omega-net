@@ -77,14 +77,14 @@
    arguments if they belong to the cull). With pass-level `timestamp_writes`, put the beginning
    index on the first pass and the end index on the last. Keep clears, uploads and the readback
    copy outside the interval, or report them separately.
-2. **In-pass timestamps** (`TIMESTAMP_QUERY_INSIDE_PASSES`) are native-only. Vulkan's
-   `vkCmdWriteTimestamp` at the top of the pipe does not wait for earlier dispatches, so
-   per-dispatch intervals can overlap, or read near zero. Use them only for rough attribution,
-   never as the gate number.
-3. **Overlap with earlier GPU work.** A beginning timestamp can latch while independent earlier
-   work is still running. Report two numbers: isolated latency (one submission per iteration,
-   wait for idle between iterations) and batched throughput (K iterations in one submission,
-   total ÷ K).
+2. **In-pass timestamps** (`TIMESTAMP_QUERY_INSIDE_PASSES`) are native-only. A Vulkan
+   timestamp latches when earlier commands reach one pipeline stage, and later dispatches are not
+   held back by it. Per-dispatch intervals can therefore overlap, or read near zero. Use them only
+   for rough attribution, never as the gate number.
+3. **Overlap with earlier GPU work.** Without isolation, the interval can include the tail of
+   earlier independent work or miss the start of this work, depending on the stage the backend
+   latches at. Report two numbers: isolated latency (one submission per iteration, wait for idle
+   between iterations) and batched throughput (K iterations in one submission, total ÷ K).
 4. **Clock state.** An RTX 3060 drops to idle clocks quickly, so isolated iterations separated
    by CPU waits can run slow. Warm up for at least 1–2 s, and say how many warm-up iterations
    were discarded. Log `nvidia-smi --query-gpu=clocks.gr,clocks.mem,pstate,temperature.gpu,power.draw --format=csv -lms 100`
@@ -191,6 +191,11 @@ impl Drop for PooledBuf {
     }
 }
 ```
+
+Compile-checked on 2026-12-07 (Rust stable, crossbeam-queue 0.3) under a counting global
+allocator: 1,000 take/fill/drop cycles made 0 allocations and 0 frees, an exhausted pool
+returned `None`, and all buffers came back. That run was on Linux; Windows timing is Codex's to
+measure.
 
 The decoder must never grow a buffer beyond `cap`. Reject or flag records above `cap` (and
 count them) instead of reallocating.
