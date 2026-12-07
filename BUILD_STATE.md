@@ -22,20 +22,27 @@ standing goal: a packaged Windows EDEN Planetary Workbench that passes gates A�
 
 ## What exists and what is verified
 
-* **Gate A: 8 of 8 pass on the traced atlas** (2026-12-07, generator 8, full run 165 s, peak
-  RSS 494 MiB, 4 threads, Linux). Report: `eden/docs/baseline/gateA-report-2026-12-07-g8.json`,
-  log: `eden/docs/baseline/gateA-log-2026-12-07-g8.txt`.
+* **Gate A: 8 of 8 pass on the traced atlas** (latest run 2026-12-07, generator 8, seed
+  `0x66fe9bc2e0799a40`, 165.6 s, peak RSS 763.5 MiB, 4 threads, Linux). Report:
+  `eden/docs/baseline/gateA-report-2026-12-07-g8c.json`, log:
+  `eden/docs/baseline/gateA-log-2026-12-07-g8c.txt`. The earlier run before the tile-error
+  change (`gateA-*-2026-12-07-g8.*`, peak RSS 494 MiB) is kept for comparison.
   * 120 random coordinates (6 faces × 5 altitude bands) plus poles, cube edges, corners and the
     antimeridian: 4,097 checks pass. Coverage (land 45.2 %), bounded shoreline, bitwise tile
     borders, and shuffled load/evict/revisit stability also pass.
   * Three continuous descents to fresh random coordinates in three regions, one from a cold
-    cache, all with 0 holes (34,299 / 29,625 / 33,139 rays). Each settles at level 19, with tile
+    cache, all with 0 holes (35,465 / 35,474 / 35,497 rays). Each settles at level 19, with tile
     latency p95 of 50–66 ms.
   * Long navigation/revisit run: resident memory bounded and revisited tiles identical.
   * The old transient descent hole (2 / 25,322 rays, generator 7) did not recur in two full
     runs on generator 8.
-  * A re-run is in progress after the tile error-metric change (texel term) in commit `1fd81d8`;
-    results go to `eden/verify-out/gateA-g8b.log`.
+  * Tile error metric: a texel term that fades out below ~10 km vertex spacing makes the globe
+    refine to level 3 at the home view. Its first form (linear, faded at 2 km) raised demand
+    too far: a descent reported 3 holes and GPU use near budget. The softened form passes.
+  * Hole test fix: the descent check finds each ray's surface hit with a fixed-point step. On
+    rough ground near the camera that step did not converge and reported holes the mesh did
+    not have (seed `0xd1a7a6317bb50c25`, descent 1). The check now falls back to a conservative
+    march with bisection; that seed shows 0 holes.
 * **Concept atlas traced** (generator 8). `eden/tools/trace_concept_atlas.py` turns the owner's
   map (`eden/reference/`) into equirectangular rasters in `eden/content/trace/`: land mask,
   8 climate classes, relief and regions. The rasters use a Mercator georeference anchored on
@@ -56,7 +63,14 @@ standing goal: a packaged Windows EDEN Planetary Workbench that passes gates A�
   * labels, graticule, scale and altitude bar; settings and last view saved; key/mouse reference (F1)
   * capture scripts, UI manifest for external UI drivers, and a multi-location performance trace
   * First captures (llvmpipe, 1280×720): orbit 13–21 fps, ground 9–11 fps.
-* **Not started**: Gates B, C, D, the Windows build of the viewer, and uncut captures.
+* **Windows build** (MinGW-w64 GCC 13 posix, `eden/cmake/mingw-w64-x86_64.cmake`):
+  `EdenWorkbench.exe` and `eden_verify.exe` build without warnings. Under Wine 9.0 + Xvfb +
+  llvmpipe the viewer opens, streams the globe and writes a screenshot whose globe region is
+  pixel-identical to the Linux build's. Wine must be started with a clean environment
+  (`env -i HOME=/root PATH=/usr/bin:/bin DISPLAY=:99 WINEPREFIX=... WINEARCH=win64
+  WINEDEBUG=-all /usr/lib/wine/wine64 ...`); with the session's environment it aborts with
+  "free(): invalid pointer".
+* **Not started**: Gates B, C, D and uncut captures.
 
 ## Engine decision
 
@@ -105,6 +119,9 @@ eden/build-linux/EdenWorkbench --content eden/content
 eden/build-linux/EdenWorkbench --content eden/content --view -24,114,2500,30,-35 --screenshot shot.png --exit
 eden/build-linux/EdenWorkbench --content eden/content --script capture.txt   # commands: eden/app/app_auto.cpp
 eden/build-linux/EdenWorkbench --content eden/content --trace trace.json --trace-stops 8
+# Windows cross-build (MinGW-w64; SDL2 MinGW development files vendored in eden/third_party/sdl2-mingw)
+cmake -S eden -B eden/build-win -G Ninja -DCMAKE_TOOLCHAIN_FILE=eden/cmake/mingw-w64-x86_64.cmake -DCMAKE_BUILD_TYPE=Release
+ninja -C eden/build-win
 ```
 
 ## Artifact paths
@@ -121,14 +138,13 @@ eden/build-linux/EdenWorkbench --content eden/content --trace trace.json --trace
 
 ## Next tasks
 
-1. Confirm Gate A after the texel-term change (`eden/verify-out/gateA-g8b.log`).
-2. Gate B: a settlement catalogue of at least 1,000 places, with coastal anchors snapped to the
+1. Gate B: a settlement catalogue of at least 1,000 places, with coastal anchors snapped to the
    shore and the anchors as major cities. Then roads between settlements, street grids,
    parcels, building exteriors, docks, bridges and ferries, and collision (Jolt). Then the
    sampler structure layer and `tests/gate_b.cpp`.
-3. Ground look: procedural ground materials per biome, vegetation instances, sun shadows near
+2. Ground look: procedural ground materials per biome, vegetation instances, sun shadows near
    the camera.
-4. Gate C: quake field, ocean travel time, finite-volume wet/dry shallow-water solver with an
+3. Gate C: quake field, ocean travel time, finite-volume wet/dry shallow-water solver with an
    analytical benchmark, coupling, debris and structure collision, operator UI, presets.
-5. Gate D: Windows package (MinGW + Wine verification), offline clean launch, uncut captures,
+4. Gate D: Windows package (MinGW + Wine verification), offline clean launch, uncut captures,
    long performance trace.
