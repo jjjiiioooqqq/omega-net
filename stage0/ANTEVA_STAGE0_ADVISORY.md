@@ -1,6 +1,6 @@
 # Anteva Stage 0: advisory review (GPU cull parity and native stream poll latency)
 
-* Date: 2026-12-06. Author: Claude (advisory only; Codex owns the hardware runs on the Windows
+* Date: 2026-12-06, revised 2026-12-07. Author: Claude (advisory only; Codex owns the hardware runs on the Windows
   RTX 3060 host). Sprint cutoff: 2026-12-08 05:33 HST.
 * Basis: the setup as described by the owner. No Stage 0 Rust/wgpu/WGSL source was reachable
   from this session (it is not in `jjjiiioooqqq/omega-net`), so the findings below are risks
@@ -149,8 +149,8 @@ Large blocks (roughly ≥ 0.5–1 MiB) bypass it and go straight to
 invalidation across the CPUs running the process. That cost grows with buffer size and with
 the number of records drained in one poll, which matches a heavy tail. The allocation side
 then takes demand-zero page faults on fresh pages in the decoder. Node's garbage collection and
-`ArrayBuffer` release were the analogous failure. Confirm this with the allocation counters
-and the on-CPU split in 2.4 rather than assuming it.
+`ArrayBuffer` release were probably the analogous failure. Confirm this with the allocation
+counters and the on-CPU split in 2.3 rather than assuming it.
 
 ### 2.2 Smallest defensible fix: recycle, do not free
 
@@ -158,47 +158,86 @@ A fixed pool of N decode buffers, each with capacity equal to the maximum decode
 (taken from the stream index), allocated and **pre-touched** before the stream starts. Hand
 them to the consumer as an RAII handle whose `Drop` pushes the buffer back to a bounded,
 lock-free free list. Consumer code changes very little: it still drops the record, but the drop
-is now O(1) and never reaches the allocator. The decoder takes from the free list, and an empty
-pool makes the decoder wait (only the decoder). That backpressure is also the in-flight memory
-bound (N × capacity), which gives bounded completion.
+is now O(1) and never reaches the allocator. The decoder takes from the free list. When the pool
+is empty the decoder backs off and retries, so only the decoder waits and the poll thread never
+has to wake anyone. That backpressure is also the in-flight memory bound (N × capacity), which
+gives bounded completion.
 
 ```rust
-// Sketch (crossbeam-queue). Exactly n buffers exist, so push-back can never fail.
-pub struct Pool { free: crossbeam_queue::ArrayQueue<Vec<u8>>, pub cap: usize }
-pub struct PooledBuf { pub buf: Vec<u8>, pool: std::sync::Arc<Pool> }
+// Sketch (crossbeam-queue 0.3). Exactly n buffers exist, so pushing one back can never fail.
+use std::sync::Arc;
+use crossbeam_queue::ArrayQueue;
+
+pub struct Pool { free: ArrayQueue<Box<[u8]>>, cap: usize }
+
+/// One decoded record. The buffer is private and fixed-size: the consumer can read it and
+/// drop it, but cannot take it out, grow it or free it.
+pub struct PooledBuf { buf: Option<Box<[u8]>>, len: usize, pool: Arc<Pool> }
 
 impl Pool {
-    pub fn new(n: usize, cap: usize) -> std::sync::Arc<Pool> {
-        let free = crossbeam_queue::ArrayQueue::new(n);
+    pub fn new(n: usize, cap: usize) -> Arc<Pool> {
+        let free = ArrayQueue::new(n);
         for _ in 0..n {
-            let mut v = Vec::with_capacity(cap);
-            v.resize(cap, 0xA5); // write every page now: committed and resident before the run
-            v.clear();           // length 0, capacity kept
-            free.push(v).unwrap();
+            // A non-zero fill writes every page now, so the pool is committed and resident
+            // before the run (a zero fill can be served by lazily zeroed pages).
+            free.push(vec![0xA5u8; cap].into_boxed_slice()).unwrap();
         }
-        std::sync::Arc::new(Pool { free, cap })
+        Arc::new(Pool { free, cap })
     }
-    /// Decoder side only. `None` means the pool is exhausted: the worker waits (backpressure).
-    pub fn try_take(self: &std::sync::Arc<Self>) -> Option<PooledBuf> {
-        self.free.pop().map(|buf| PooledBuf { buf, pool: self.clone() })
+    pub fn cap(&self) -> usize { self.cap }
+    /// Decoder side only. `None` means the pool is exhausted: the worker backs off and
+    /// retries (sleep or yield). Nothing on the poll thread has to wake it.
+    pub fn try_take(self: &Arc<Self>) -> Option<PooledBuf> {
+        self.free.pop().map(|b| PooledBuf { buf: Some(b), len: 0, pool: Arc::clone(self) })
     }
 }
+
+impl PooledBuf {
+    /// Decoder: the whole fixed-size buffer to decode into; then call `set_len`.
+    pub fn space(&mut self) -> &mut [u8] { self.buf.as_deref_mut().unwrap() }
+    pub fn set_len(&mut self, len: usize) { assert!(len <= self.pool.cap); self.len = len; }
+    /// Consumer: the decoded record.
+    pub fn bytes(&self) -> &[u8] { &self.buf.as_deref().unwrap()[..self.len] }
+}
+
 impl Drop for PooledBuf {
     fn drop(&mut self) {
-        let mut v = std::mem::take(&mut self.buf); // leaves an empty Vec: no allocation
-        v.clear();
-        let _ = self.pool.free.push(v);            // O(1), lock-free, cannot be full
+        if let Some(b) = self.buf.take() {
+            let r = self.pool.free.push(b); // O(1), lock-free, never full
+            debug_assert!(r.is_ok());
+        }
     }
 }
 ```
 
-Compile-checked on 2026-12-07 (Rust stable, crossbeam-queue 0.3) under a counting global
-allocator: 1,000 take/fill/drop cycles made 0 allocations and 0 frees, an exhausted pool
-returned `None`, and all buffers came back. That run was on Linux; Windows timing is Codex's to
-measure.
+Checked on 2026-12-07 (Rust stable, crossbeam-queue 0.3) under a counting global allocator,
+in release and debug builds:
 
-The decoder must never grow a buffer beyond `cap`. Reject or flag records above `cap` (and
-count them) instead of reallocating.
+* 1,000 take/fill/drop cycles made 0 allocations and 0 frees, and reused the same 8 buffers.
+* An exhausted pool returned `None`, and every buffer came back.
+* `set_len(cap + 1)` was refused.
+* Two threads (decoder → bounded completion queue → consumer) passed 100,000 records in order,
+  with 0 allocations and 0 frees on the consumer thread, and all buffers returned.
+
+That was on Linux. Windows timing is Codex's to measure.
+
+The buffer is a fixed-size `Box<[u8]>` behind a private field. The decoder therefore cannot
+grow it, and the consumer cannot take it out and free it on the poll thread; a public `Vec`
+field would allow both. Reject or flag records above `cap`, and count them.
+
+**Sizing.** N × cap must cover every record in flight: one per worker, what arrives between two
+polls, and any record the consumer keeps after the poll (for example until a GPU upload ends).
+At 300 MiB/s and a 60 Hz poll about 5 MiB arrives per frame, so start at three times that plus
+one record per worker. Set the per-poll drain bound (guard conditions below) at 2–4× the
+per-frame arrival count, so it clips bursts without throttling the stream. If N or the bound is
+too small, the symptom is decoder backoff time and lost throughput, not a poll outlier.
+
+**Packed buffers too.** If the reader allocates a fresh buffer per read, pool those buffers the
+same way. Large `VirtualAlloc`/`VirtualFree` calls on any thread take process-wide
+memory-manager locks and send TLB-flush interrupts to the other CPUs running the process, so a
+free on a worker can still delay the consumer. In the diagnostic run, count large (≥ 512 KiB)
+allocations and frees across the whole process as well as on the consumer thread. Both counts
+should be 0 between warm-up and the end of the run.
 
 **Not defensible:** moving `drop` just past `t1` on the same thread. That hides the cost in the
 frame, and the production main thread still pays it. Removing outliers from the worst-case
@@ -215,7 +254,8 @@ figure is not defensible either.
 * CRC and decode run only on workers. The poll never touches payload bytes.
 * The consumer thread does no logging or console output during the run. Sample arrays are
   preallocated.
-* Each poll drains a bounded number of items, so a backlog cannot make one poll long.
+* Each poll drains a bounded number of items (see Sizing), so a backlog cannot make one poll
+  long.
 * Second, conditional change. Apply it only if attribution shows the consumer being preempted
   by its own workers: size the worker count to what the codec needs (300 MiB/s is 1–2 cores for
   LZ4- or zstd-class decoders) and run workers at `THREAD_PRIORITY_BELOW_NORMAL`. Report this as
@@ -230,15 +270,21 @@ Keep one record per poll in a preallocated array, read outside `[t0, t1]`:
 | `wall` | `Instant` (QPC) | gated metric |
 | `oncpu` | `QueryThreadCycleTime` delta, converted with a TSC rate calibrated at startup (200 ms busy spin vs QPC) | time this thread actually ran, including kernel work charged to it, such as page-fault handling |
 | `offcpu` | `wall − oncpu` | descheduled **or** interrupted; ISR/DPC cycles are not charged to the thread |
-| `cpu0`, `cpu1` | `GetCurrentProcessorNumberEx` at t0 and t1 | a change means the thread was switched out |
+| `cpu0`, `cpu1` | `GetCurrentProcessorNumberEx` at t0 and t1; on a hybrid CPU also each one's `EfficiencyClass` (`GetSystemCpuSetInformation`) | a change means the thread was switched out; a lower class means a slower core |
 | `items` | consumer | records drained |
 | `allocs`, `frees` | counting global allocator with thread-local counters (diagnostic run) | must be 0 inside the poll |
 | `pf` | `GetProcessMemoryInfo` page-fault delta | fault storms (process-wide, coarse) |
 
 Classify every poll over 0.75 ms:
 
-* **Scheduling or system**: `offcpu ≥ 50 %` of `wall`, or `cpu0 ≠ cpu1`.
-* **Poll work**: `oncpu` dominates. Look at `allocs`, `frees`, `pf` and `items`.
+* **Scheduling or system**: `offcpu ≥ 50 %` of `wall`, or `cpu0 ≠ cpu1`, with no page faults
+  in the window.
+* **Blocked on its own memory**: `offcpu` dominates and `pf` rose. A hard page fault waits for
+  I/O, so it also shows as off-CPU time. `pf` is process-wide, so confirm in the ETW trace.
+* **Core placement**: `oncpu` dominates, but the poll ran on a lower efficiency class (an
+  E-core) or while the process was power-throttled.
+* **Poll work**: `oncpu` dominates on a full-speed core. Look at `allocs`, `frees`, `pf` and
+  `items`.
 
 Controls:
 
@@ -246,14 +292,30 @@ Controls:
   stream runs. Its tail is the noise floor under this load.
 * **(b) Idle-stream run.** The same harness with no stream running gives the baseline OS
   jitter.
+* **(c) Scheduling-only A/B.** The same binary and data, changing only scheduling: run the
+  consumer at `THREAD_PRIORITY_HIGHEST`, or give it a CPU set that excludes the workers
+  (`SetThreadSelectedCpuSets`), and opt the process out of power throttling
+  (`SetProcessInformation` with `ProcessPowerThrottling`: `EXECUTION_SPEED` set in the control
+  mask and clear in the state mask). Windows 11 may throttle a process whose window is not in
+  the foreground, which is likely for a harness started by an agent. If the tail collapses, the
+  outliers were scheduling. This run identifies the cause; if the setting is kept, report it as
+  its own configuration.
 
 If the real poll's tail matches the null poll's, the stream code is not the cause.
 
 For attribution, capture one ETW trace of a full run, for example
 `wpr -start CPU -start VirtualAllocation -filemode` … `wpr -stop stage0.etl` (check names with
 `wpr -profiles`). Add TraceLogging markers at poll start and end, or log the QPC times of the
-outliers; ETW timestamps are QPC-based. WPA then shows, for each outlier, who ran instead: one
-of our own workers, another process, or a driver DPC or ISR.
+outliers; ETW timestamps are QPC-based. In WPA's context-switch data (CPU Usage (Precise)),
+check how the consumer thread left the CPU during each outlier:
+
+* Switched out while **Ready**: it was preempted. The thread that ran instead shows by whom:
+  one of our workers or another process.
+* Switched out while **Waiting**: the poll blocked. The wait reason shows on what: a lock, a
+  page-in or I/O.
+* Not switched out, but time is missing: a driver DPC or ISR ran on that CPU (DPC/ISR table).
+
+Line the VirtualAllocation events up against the outliers as well.
 
 Acceptance stays on raw wall time. The classification guides fixes; it does not remove samples.
 If an external event such as a Defender scan or Windows Update produces the worst poll, rerun
@@ -261,10 +323,11 @@ under documented conditions and report every run.
 
 ### 2.4 Evidence to report
 
-* **Configuration**: CPU and core counts, RAM, storage model, filesystem, Windows build, power
-  plan, HAGS, Defender exclusions, Rust toolchain, allocator, build profile, thread counts and
-  priorities, pool N × capacity, record count and size distribution, codec, CRC variant, and
-  cache state with the method used.
+* **Configuration**: CPU model and core counts (and whether the CPU is hybrid), RAM, storage
+  model, filesystem, Windows build, power plan or mode, whether the process was power-throttled
+  and whether its window was in the foreground, HAGS, Defender exclusions, Rust toolchain,
+  allocator, build profile, thread counts and priorities, pool N × capacity, record count and
+  size distribution, codec, CRC variant, and cache state with the method used.
 * **Correctness**: records delivered equal records expected, with contiguous sequence numbers;
   CRCs verified equal record count, with 0 failures. Negative control: a copy with one flipped
   bit is detected at the right record, the error surfaces, every thread joins within a stated
@@ -274,8 +337,9 @@ under documented conditions and report every run.
   file sits in the standby cache. For cold runs use `FILE_FLAG_NO_BUFFERING` with aligned I/O,
   or purge the standby list.
 * **Poll**: number of polls; p50, p90, p99, p99.9 and max wall time; histogram; 0 allocations
-  and 0 frees inside the poll window (diagnostic run); the 2.3 classification for every poll
-  over 0.75 ms; the null-poll distribution.
+  and 0 frees inside the poll window, and 0 large allocations process-wide after warm-up
+  (diagnostic run); the 2.3 classification for every poll over 0.75 ms; the null-poll
+  distribution; and the scheduling-only A/B if any poll exceeded 2 ms.
 * **Repeats**: at least 5 full 4-GiB runs. Each run must meet both p99 and worst; report the
   maximum of the per-run worst values. One passing run does not bound a worst case. For
   example, the Eden verifier, which picks fresh random coordinates each run, found a
