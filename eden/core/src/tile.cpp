@@ -16,7 +16,11 @@ double tileGeometricError(int level) {
     double sp = tileVertexSpacing(level);
     double th = sp / kPlanetRadius;
     double sag = kPlanetRadius * th * th / 8.0;
-    return std::min(0.12 * sp, 4000.0) + sag;
+    // Colour and normals are stored per vertex, so coarse tiles must also be refined until one vertex
+    // spacing covers only a few pixels (texel term). Below ~2 km spacing the renderer adds procedural
+    // detail and the height error dominates, so ground-level selection is unchanged.
+    double texel = 0.35 * sp * std::min(1.0, sp / 2000.0);
+    return std::min(0.12 * sp, 4000.0) + sag + texel;
 }
 
 DVec3 tileVertexDir(const TileKey& k, int i, int j) { return faceToDir(k.face, tileVertexS(k, i), tileVertexT(k, j)); }

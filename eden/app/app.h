@@ -149,7 +149,7 @@ private:
     int overlay_ = 0;
     int sunMode_ = 0;     // 0 daylight follows the view, 1 fixed UTC time
     double utcHours_ = 4.0;
-    float exposure_ = 1.0f;
+    float exposure_ = 0.32f;
     bool showLabels_ = true, showStats_ = false, showControls_ = false, showAbout_ = false;
     bool showAtlas_ = true, showInspector_ = true, showGrid_ = false, wireframe_ = false;
     bool uiHidden_ = false;
@@ -180,6 +180,7 @@ private:
     // map projection
     unsigned mapTex_ = 0;
     double mapCenterLat_ = 0, mapCenterLon_ = 0, mapZoom_ = 1.0;  // zoom 1 = whole planet fits width
+public:
     struct MapJob {
         std::thread th;
         std::atomic<bool> done{false};
@@ -188,7 +189,12 @@ private:
         int w = 0, h = 0;
         double lat0 = 0, lat1 = 0, lon0 = 0, lon1 = 0;  // north, south, west, east (lon1 may exceed 180)
         double seconds = 0;
+        double minWavelength = 60000.0;
+        std::atomic<int> rowsDone{0};
     };
+    void startMapJob(std::unique_ptr<MapJob>& slot, int w, int h, double lat0, double lat1, double lon0, double lon1, double minWavelength);
+
+private:
     std::unique_ptr<MapJob> mapBase_, mapDetail_, mapDetailPending_;
     unsigned mapDetailTex_ = 0;
     double mapDetailBounds_[4] = {0, 0, 0, 0};
@@ -240,6 +246,32 @@ private:
     std::deque<std::string> log_;
     FILE* logFile_ = nullptr;
     std::chrono::steady_clock::time_point startTime_;
+
+    // camera override (scripted descent, trace tour) and UI-driven descents
+    bool overridePose_ = false;
+    CameraPose overrideValue_;
+    double fovY_ = 0.9599310885968813;  // 55 degrees vertical
+    float dpiScale_ = 1.0f;
+    int exitCode_ = 0;
+    CameraPose currentPose() const;
+    OrbitState orbitFromPose(const CameraPose& p) const;
+    void startDescentTo(double lat, double lon, double seconds, double endPitchDeg = -8.0);
+    void finishDescent();
+    void drawGlobeOverlays();
+    void buildGraticule(double stepDeg, double lat0, double lat1, double lon0, double lon1);
+    void refreshSelectionSample();
+    // hover / selection samples
+    SurfaceSample hoverSample_, selSample_;
+    bool hoverSampleValid_ = false, selSampleValid_ = false;
+    double hoverSampleAge_ = 1e9;
+    int hoverSampleX_ = -1, hoverSampleY_ = -1;
+    // graticule cache
+    std::vector<LineVertex> gridVerts_;
+    double gridKey_[5] = {0, 0, 0, 0, 0};
+    std::string toast_;
+    double toastTimer_ = 0;
+    void toast(const std::string& s, double seconds = 4.0);
+    double hudAltitude() const;
 };
 
 }  // namespace eden

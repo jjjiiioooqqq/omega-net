@@ -67,6 +67,11 @@ void scatter(vec3 ro, vec3 rd, float t0, float t1, int n, out vec3 inscat, out v
     float mu = dot(rd, uSunDir);
     inscat = SUN_I * (sumR * BETA_R * phaseR(mu) + sumM * BETA_M * phaseM(mu));
     trans = exp(-(BETA_R * odR + BETA_M * 1.1 * odM));
+    // Multiple-scattering fill (cheap approximation): single scattering alone leaves long, near-
+    // horizontal paths dark and reddened; real skies fill them with pale, nearly isotropic light.
+    vec3 pm = ro + rd * (0.5 * (t0 + t1));
+    float dayM = smoothstep(-0.12, 0.30, dot(pm / max(length(pm), 1.0), uSunDir));
+    inscat += vec3(0.50, 0.66, 0.78) * 1.35 * dayM * (vec3(1.0) - trans);
 }
 
 vec3 tonemap(vec3 c) {
@@ -118,6 +123,7 @@ out vec3 vNormal;
 out vec4 vColor;
 out float vElev;
 out float vW;
+out float vRad;
 flat out uint vMat;
 flat out uint vStruct;
 flat out uint vBiome;
@@ -125,6 +131,7 @@ void main() {
     bool morph = (aInfo.x & uMorphMask) != 0u;
     vec3 p = morph ? aParent : aPos;
     vRel = uOffset + p;
+    vRad = length(vRel + uCamPos);
     vNormal = aNormal;
     vColor = aColor;
     vElev = aElev;
@@ -142,6 +149,7 @@ in vec3 vNormal;
 in vec4 vColor;
 in float vElev;
 in float vW;
+in float vRad;
 flat in uint vMat;
 flat in uint vStruct;
 flat in uint vBiome;
@@ -154,8 +162,12 @@ void main() {
     vec3 albedo = vColor.rgb * vColor.rgb;
     float wet = vColor.a;
     float d = length(vRel);
+    // Far away, a flat triangle sags below the curved surface between its vertices (up to ~2 km on a
+    // coarse tile); shade the point at the interpolated vertex radius instead of the chord.
+    vec3 rel = vRel;
+    if (d > 20000.0) rel = mix(vRel, normalize(vRel + uCamPos) * vRad - uCamPos, smoothstep(20000.0, 100000.0, d));
     vec3 N = normalize(vNormal);
-    vec3 up = normalize(vRel + uCamPos);
+    vec3 up = normalize(rel + uCamPos);
     // close-range detail: breaks up flat vertex colour (fades out with distance)
     float fadeD = 1.0 - smoothstep(60.0, 2500.0, d);
     if (fadeD > 0.0) {
@@ -172,7 +184,7 @@ void main() {
     }
     albedo *= mix(1.0, 0.6, wet * 0.7);
     float mu = dot(up, uSunDir);
-    float h = max(length(vRel + uCamPos) - PR, 0.0);
+    float h = max(length(rel + uCamPos) - PR, 0.0);
     vec2 so = sunOptical(h, mu);
     vec3 Tsun = exp(-(BETA_R * so.x + BETA_M * 1.1 * so.y));
     float day = smoothstep(-0.08, 0.12, mu);
@@ -191,7 +203,7 @@ void main() {
         float ring = smoothstep(uHighlight.w * 1.02, uHighlight.w, r) * smoothstep(uHighlight.w * 0.9, uHighlight.w * 0.98, r);
         col = mix(col, vec3(1.6, 1.2, 0.2), ring);
     }
-    col = aerial(col, vRel);
+    col = aerial(col, rel);
     fragColor = vec4(tonemap(col), 1.0);
 #if LOG_DEPTH
     gl_FragDepth = log2(max(1e-6, 1.0 + vW)) * uLogC * 0.5;
@@ -210,11 +222,13 @@ uniform uint uMorphMask;
 out vec3 vRel;
 out float vDepth;
 out float vW;
+out float vRad;
 flat out uint vKind;
 void main() {
     bool morph = (aInfo.x & uMorphMask) != 0u;
     vec3 p = morph ? aParent : aPos;
     vRel = uOffset + p;
+    vRad = length(vRel + uCamPos);
     vDepth = aDepth;
     vKind = aInfo.y;
     gl_Position = uViewProj * vec4(vRel, 1.0);
@@ -226,6 +240,7 @@ static const char* kWaterFS = R"GLSL(
 in vec3 vRel;
 in float vDepth;
 in float vW;
+in float vRad;
 flat in uint vKind;
 uniform vec3 uCamMod;
 uniform vec3 uEast;
@@ -236,8 +251,10 @@ out vec4 fragColor;
 void main() {
     if (vDepth <= 0.0) discard;
     float d = length(vRel);
+    vec3 rel = vRel;
+    if (d > 20000.0) rel = mix(vRel, normalize(vRel + uCamPos) * vRad - uCamPos, smoothstep(20000.0, 100000.0, d));
     vec3 v = vRel / max(d, 1e-3);
-    vec3 up = normalize(vRel + uCamPos);
+    vec3 up = normalize(rel + uCamPos);
     vec3 N = up;
     float fade = 1.0 - smoothstep(400.0, 9000.0, d);
     if (fade > 0.0 && vKind != 4u) {
@@ -260,7 +277,7 @@ void main() {
     vec3 body = mix(shallow, deep, 1.0 - exp(-vDepth / 25.0));
     float mu = dot(up, uSunDir);
     float day = smoothstep(-0.08, 0.12, mu);
-    float hgt = max(length(vRel + uCamPos) - PR, 0.0);
+    float hgt = max(length(rel + uCamPos) - PR, 0.0);
     vec2 so = sunOptical(hgt, mu);
     vec3 Tsun = exp(-(BETA_R * so.x + BETA_M * 1.1 * so.y));
     vec3 light = SUN_I * 0.16 * Tsun * max(dot(N, uSunDir), 0.0) * day + vec3(0.30, 0.42, 0.50) * max(day, 0.015) * 1.4;
@@ -271,11 +288,13 @@ void main() {
     float re = max(dot(r, up), 0.0);
     vec3 skyRef = mix(vec3(0.55, 0.70, 0.78), vec3(0.20, 0.38, 0.55), sqrt(re)) * max(day, 0.02) * 1.6;
     col = mix(col, skyRef, F);
-    float spec = pow(max(dot(r, uSunDir), 0.0), 600.0) * 60.0 * day;
+    // seen from far away, a pixel covers many waves: the glint spreads out and dims
+    float farW = smoothstep(20000.0, 2.0e6, d);
+    float spec = pow(max(dot(r, uSunDir), 0.0), mix(600.0, 45.0, farW)) * mix(60.0, 1.6, farW) * day;
     col += SUN_I * 0.16 * Tsun * spec * (0.3 + 0.7 * fade);
     if (vKind == 4u) { col = vec3(0.85, 0.82, 0.78) * light * 0.9; a = 0.85; }  // salt pan brine
     float alpha = clamp(max(a, F), 0.12, 0.985);
-    col = aerial(col, vRel);
+    col = aerial(col, rel);
     fragColor = vec4(tonemap(col), alpha);
 #if LOG_DEPTH
     gl_FragDepth = log2(max(1e-6, 1.0 + vW)) * uLogC * 0.5;

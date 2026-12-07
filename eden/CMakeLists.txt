@@ -8,7 +8,7 @@ if(NOT CMAKE_BUILD_TYPE)
   set(CMAKE_BUILD_TYPE Release CACHE STRING "" FORCE)
 endif()
 
-option(EDEN_BUILD_APP "Build the native SDL2/OpenGL workbench (viewer is work in progress; off by default)" OFF)
+option(EDEN_BUILD_APP "Build the native SDL2/OpenGL workbench (EdenWorkbench)" ON)
 option(EDEN_BUILD_TESTS "Build the headless verifier" ON)
 
 find_package(Threads REQUIRED)
@@ -100,14 +100,17 @@ if(EDEN_BUILD_APP)
 
   file(GLOB EDEN_APP_SRC CONFIGURE_DEPENDS ${CMAKE_CURRENT_SOURCE_DIR}/app/*.cpp)
   if(EDEN_APP_SRC)
-    add_executable(EdenWorkbench ${EDEN_APP_SRC})
+    if(MINGW OR MSVC)
+      add_executable(EdenWorkbench WIN32 ${EDEN_APP_SRC})  # GUI subsystem; main.cpp attaches to a parent console
+    else()
+      add_executable(EdenWorkbench ${EDEN_APP_SRC})
+    endif()
     target_link_libraries(EdenWorkbench PRIVATE eden_core imgui ${EDEN_GL_LIBS})
     if(TARGET eden_physics)
       target_link_libraries(EdenWorkbench PRIVATE eden_physics)
     endif()
     if(MINGW)
       target_link_libraries(EdenWorkbench PRIVATE SDL2::SDL2main SDL2::SDL2 psapi)
-      # Console subsystem kept so --headless/--verify output is visible; GUI opens its own window.
     endif()
   endif()
 endif()
