@@ -427,17 +427,20 @@ bool bakeAtlas(const AtlasParams& P, Atlas& A, BakeReport* report) {
                 z += pl.heightM * prof * (0.86 + 0.14 * fbmSphere(d, {500e3, 3, 2.0, 0.5}, sPlat));
                 ridgeInf = std::max(ridgeInf, 0.35 * prof);
             }
+            double basinIn = 0;
             for (size_t bi = 0; bi < L.basins.size(); ++bi) {
                 auto& b = L.basins[bi];
                 double a = centralAngle(d, unitFromLatLon(b.center.lat, b.center.lon)) * kKmPerRad;
                 if (a > 1.7 * b.radiusKm) continue;
                 double in = smoothstep(b.radiusKm, 0.55 * b.radiusKm, a);
+                basinIn = std::max(basinIn, in);
                 double floorZ = b.floorM + 25.0 * (a / b.radiusKm);
                 z = z * (1 - in) + floorZ * in;
                 double rr = (a - b.radiusKm) / (0.22 * b.radiusKm);
                 z += b.rimM * std::exp(-rr * rr);
                 if (b.endorheic) endo[size_t(c)] = float(std::max(double(endo[size_t(c)]), smoothstep(0.8 * b.radiusKm, 0.3 * b.radiusKm, a)));
             }
+            ridgeInf *= 1.0 - 0.85 * basinIn;  // basin floors are flat (pans, terraces), not rough
             z = std::max(z, 2.0);
         } else {
             double dk = std::max(0.0, -double(d1[size_t(c)]));

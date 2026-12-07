@@ -1,9 +1,47 @@
-# Concept atlas trace: notes (paused)
+# Concept atlas trace: notes
 
-Status, 2026-12-06: **paused by the owner before implementation** (Anteva Stage 0 sprint). The
-cooked baseline atlas in this branch is still the *seeded original layout* (generator v7, sampler
-v2, seed `0x00EDE7A7E5A11`). It has **not** been traced from the concept atlas yet. This file
-keeps the analysis so the trace can resume without repeating it.
+Status, 2026-12-07: **implemented** (generator v8). The owner resumed EDEN on 2026-12-07. The
+cooked atlas is now baked from the traced concept map: land and coastlines, regions, relief belts
+and biome families follow `reference/eden_concept_atlas.webp`. Heights, depths, rivers and all
+finer detail are still generated; the trace is only a prior.
+
+## What was built
+
+* `tools/trace_concept_atlas.py` (numpy + Pillow) writes `content/trace/{landness,class,relief,region}.png`
+  (equirectangular 2048×1024) and `trace.json`, plus review images in `docs/trace/`.
+* Clean-up before classification: label text, leader lines, title, legend, painted clouds and
+  smoke are inpainted from their surroundings. City icons (drawn 600–2,500 km wide) get the
+  surrounding lowland class and no relief.
+* Land/ocean: red-channel threshold, plus smooth teal water connected to the ocean, plus authored
+  water for the Hullfall inlet, Redglass harbour, Undertide lagoon, Drowned Archive lagoon and the
+  Wavegate strait, plus the authored Hullfall headland so that 24° S, 114° E is coastal.
+* Biome class: nearest prototype colour on a 7×7 mean, mode filtered; pale salt flats inside the
+  deserts are desert, not highland; tidal marsh is kept only within 14 px of water.
+* Relief: highland/frost/volcanic share plus texture energy.
+* Bake (`core/src/atlas.cpp`, `core/src/trace.cpp`): land from `landness > 0.5` after a small
+  domain warp (≈25 km, suppressed near coastal anchors); region from the nearest traced land
+  texel; ridged mountain belts up to 3.5 km from the relief raster; temperature and moisture
+  pulled toward per-class targets (`kClassTemp`, `kClassMoist`); volcanic field from the volcanic
+  class. The trace files' hash is stored in the cooked atlas and folded into every content key.
+* Layout (`core/src/layout.cpp`): anchors at the measured dots, the Saltglass Basin on the pale
+  salt flat and the Ochre Pan in the Vesper desert (both endorheic), the map's four volcanoes as
+  peaks, and the Hullfall crash scar. Eden's southern hemisphere uses a milder latitude
+  temperature profile, because the map places deserts and forests at 55–80° S.
+
+## Result (seed `0x00EDE7A7E5A11`)
+
+Land 45.2 % of the sphere, 48 catalogued rivers, 2 endorheic sinks. Side-by-side check:
+`docs/trace/compare_concept_vs_g8.png`. Probe (`eden_cook --probe`):
+
+| Anchor | Elevation | Biome | Coast distance |
+|---|---|---|---|
+| Hullfall (−24, 114) | 190 m | Redbelt | 5.3 km (shore just south; the wreck lies in the shallows) |
+| Saltglass Basin centre | 120 m | Saltglass (salt pan) | inland |
+| Saltglass Terraces | 194 m | Silicate Desert | inland |
+| Lumen Relay | 4,278 m | Rime Ice | inland |
+
+The other named cities sit 50–700 km from water at their map dots, because the icons are not to
+scale. The settlement layer therefore places each coastal city on the nearest shore to its dot.
 
 ## Reference files (supplied by the owner on 2026-12-06)
 
@@ -102,7 +140,7 @@ Spec anchors that are not drawn on the map, with proposed placements:
 * Ground palette: teal ferns and translucent leaves, crimson shrubs, dark wet basalt, clear
   turquoise shallows, waterfalls off cliffs, and a large moon in the sky.
 
-## Resume plan
+## Original plan (done)
 
 1. Write `tools/trace_concept_atlas.py` (numpy and Pillow only). It produces
    `core/src/generated/concept_trace.inc` (coast polygons, biome raster, relief raster, vents

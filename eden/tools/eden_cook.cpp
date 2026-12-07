@@ -100,9 +100,10 @@ int main(int argc, char** argv) {
             double la = 0, lo = 0;
             if (std::sscanf(item.c_str(), "%lf,%lf", &la, &lo) != 2) continue;
             SurfaceSample s = ws.sampleGeo(la, lo, SampleDetail::Ground);
-            std::printf("probe %8.3f %9.3f  elev %8.1f m  water %-6s depth %7.1f m  biome %-18s region %-12s coast %7.1f km\n", la,
-                        lo, s.elevation, waterKindName(s.water), s.waterDepth, biomeInfo(s.biome).name, regionName(s.region),
-                        s.coastDistKm);
+            std::printf("probe %8.3f %9.3f  elev %8.1f m (atlas %7.1f)  water %-6s depth %7.1f m  biome %-18s region %-12s coast %7.1f km"
+                        "  T %5.1f C  moist %.2f  endo %.2f  volc %.2f\n",
+                        la, lo, s.elevation, s.atlasElevation, waterKindName(s.water), s.waterDepth, biomeInfo(s.biome).name,
+                        regionName(s.region), s.coastDistKm, s.temperature, s.moisture, s.endorheic, s.volcanic);
         }
     }
     if (!overview.empty()) {

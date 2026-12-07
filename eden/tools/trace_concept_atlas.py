@@ -130,11 +130,24 @@ WATER_POLYS = {
     'Hullfall inlet': [(1112, 428), (1150, 412), (1190, 400), (1232, 392), (1262, 386), (1298, 378),
                        (1302, 386), (1262, 402), (1238, 411), (1214, 421), (1188, 433), (1160, 446),
                        (1132, 455), (1112, 448)],
+    'Redglass harbour': [(403, 588), (412, 576), (420, 566), (440, 560), (462, 555), (478, 548), (490, 556),
+                         (488, 572), (500, 580), (520, 590), (538, 600), (542, 640), (530, 662), (505, 662),
+                         (495, 640), (480, 632), (460, 640), (440, 632), (425, 615), (406, 604)],
+    'Undertide lagoon': [(652, 752), (655, 735), (665, 722), (685, 716), (705, 718), (718, 728), (725, 745),
+                         (722, 765), (712, 782), (700, 795), (692, 812), (690, 830), (676, 830), (674, 805),
+                         (662, 790), (652, 772)],
+    'Drowned Archive lagoon': [(803, 380), (810, 372), (822, 368), (838, 372), (850, 382), (858, 398), (860, 415),
+                               (852, 430), (846, 445), (842, 472), (828, 472), (826, 440), (818, 425), (806, 410),
+                               (800, 395)],
+    'Wavegate strait': [(928, 561), (953, 553), (978, 548), (1002, 543), (1032, 546), (1052, 553), (1047, 566),
+                        (1027, 566), (1010, 568), (995, 576), (988, 582), (986, 591), (973, 598), (958, 596),
+                        (943, 601), (928, 603)],
 }
 # Land that must exist for authored anchors (Hullfall headland: the wreck lies in shallow water
-# against a cliffed shore at exactly 24 S, 114 E).
+# against a cliffed shore at exactly 24 S, 114 E, so the headland's south edge passes the dot).
 LAND_POLYS = {
-    'Hullfall headland': [(1213, 387), (1222, 385), (1229, 393), (1226, 401), (1224, 406), (1221, 405), (1216, 396)],
+    'Hullfall headland': [(1212, 386), (1222, 384), (1230, 392), (1228, 400), (1226.5, 407.6), (1221, 407.6),
+                          (1216, 398)],
 }
 # Region seeds (map px): every land pixel takes the region of its nearest seed.
 REGION_SEEDS = {
@@ -243,6 +256,12 @@ def main():
     votes = box(onehot, 4)
     votes[..., 0] = -1
     cls = np.where(land, votes.argmax(-1), 0)
+    # pale salt flats inside the deserts look like grey highland rock: they are desert floor
+    clean_lum = box(clean.mean(2), 2)
+    clean_sat = box((clean.max(2) - clean.min(2)) / np.maximum(clean.max(2), 1), 2)
+    pale = (clean_lum > 140) & (clean_sat < 0.25)
+    near_desert = dilate(cls == CLASSES.index('desert'), 10)
+    cls[pale & near_desert & land & (cls == CLASSES.index('highland'))] = CLASSES.index('desert')
     # tidal marsh is a coastal / riverside family: far from water it is lowland forest
     near_water = dilate(~land, 14)
     cls[(cls == CLASSES.index('marsh')) & ~near_water] = CLASSES.index('bluegreen')

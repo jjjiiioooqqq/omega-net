@@ -28,9 +28,9 @@ static EdenLayout buildLayout() {
 
     // ---------------------------------------------------------------- closed basins (deserts)
     // Saltglass Basin: the pale salt flat in Tarn's south-western desert (stepped pluvial shores).
-    L.basins.push_back({"Saltglass Basin", {-66.6, -92.0}, 480, 120, 600, true, true, false});
+    L.basins.push_back({"Saltglass Basin", {-69.0, -99.0}, 380, 120, 600, true, true, false});
     // Ochre Pan: the silicate desert in southern Vesper.
-    L.basins.push_back({"Ochre Pan", {-68.2, 92.1}, 360, 180, 450, true, false, false});
+    L.basins.push_back({"Ochre Pan", {-69.5, 107.4}, 420, 180, 450, true, false, false});
 
     // ---------------------------------------------------------------- volcanoes drawn on the map
     L.hotspots.push_back({"Riftfire", {27.03, 99.94}, 70, 3600, R::Kesh});
@@ -68,7 +68,7 @@ static EdenLayout buildLayout() {
                          "Lagoon city in Orison's far south.", true, 650000});
     L.anchors.push_back({"Drowned Archive", {-15.517, 16.5}, AnchorKind::SubmergedSite, R::Morrow,
                          "Ring-city ruins half drowned in Morrow island's lagoon.", true, 0});
-    L.anchors.push_back({"Saltglass Terraces", {-66.887, -97.289}, AnchorKind::BasinSite, R::Tarn,
+    L.anchors.push_back({"Saltglass Terraces", {-69.0, -105.3}, AnchorKind::BasinSite, R::Tarn,
                          "Stepped salt shorelines on the western rim of the Saltglass Basin.", false, 0});
     L.anchors.push_back({"Nacre Redbelt", {9.327, 61.617}, AnchorKind::Region, R::Kesh,
                          "Heart of the crimson canopy belt in western Kesh.", false, 0});
