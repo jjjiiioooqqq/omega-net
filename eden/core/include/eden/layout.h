@@ -1,9 +1,11 @@
 // Authored macro geography for Eden (original fictional layout, Anteva Studios).
 //
-// No Eden-World-Map.png / Eden-Hullfall-Sector.html reference was available in the workspace, so this
-// is a seeded original atlas built around the fixed anchors from the brief (see
-// docs/ATLAS_ASSUMPTIONS.md). Everything downstream (terrain, rivers, cities, hazards) is generated
-// from these structured coordinates, never from illustration pixels.
+// The land/sea mask, climate classes, relief belts and regions are traced from the owner's concept
+// atlas (tools/trace_concept_atlas.py -> content/trace/*.png, see docs/CONCEPT_TRACE_NOTES.md). This
+// file adds the structured features the illustration cannot carry: named anchors, basins, volcanic
+// hotspots, ocean ridges, trenches and the crash crater. Everything downstream (terrain, rivers,
+// cities, hazards) is generated from these coordinates and the traced rasters, never from
+// illustration pixels at runtime.
 #pragma once
 #include <string>
 #include <vector>

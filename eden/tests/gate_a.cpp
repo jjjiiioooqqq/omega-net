@@ -298,7 +298,9 @@ EDEN_TEST("A.sampler.coverage", "A", "numeric", "Global terrain, coast and ocean
     }
     ctx.metricRaw("biomeCounts", bj + "}");
     ctx.metric("landBiomeFamiliesPresent", landBiomes);
-    ctx.check(lf > 0.2 && lf < 0.45, fmt("land fraction %.3f within 0.20..0.45", lf));
+    // The owner's concept atlas (traced into content/trace, generator v8) is land-heavy: about 45 %
+    // of the surface is land, so the bound allows up to 55 % instead of an Earth-like 45 %.
+    ctx.check(lf > 0.2 && lf < 0.55, fmt("land fraction %.3f within 0.20..0.55", lf));
     ctx.check(deep > N / 50, "deep ocean (> 4 km) present");
     ctx.check(coast > N / 200, "coastal band present");
     ctx.check(mountain > N / 400 && high > 0, "mountain ranges present (> 2.5 km, > 4.5 km)");
