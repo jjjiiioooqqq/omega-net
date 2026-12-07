@@ -1,6 +1,6 @@
 # BUILD_STATE — EDEN Planetary Workbench
 
-Last updated: 2026-12-06 (branch `claude/serene-johnson-acikui`)
+Last updated: 2026-12-07 (branch `claude/serene-johnson-acikui`)
 
 ## Status: paused by the owner (2026-12-06)
 
@@ -8,6 +8,15 @@ The owner paused EDEN engine work for Anteva Studios' 48-hour Stage 0 sprint (Ru
 run by Codex on a Windows RTX 3060 host; cutoff 2026-12-08 05:33 HST). This C++ workbench and its
 atlas are kept as a **separate reference** and are not being advanced. Claude's Stage 0 work is
 advisory only: `stage0/ANTEVA_STAGE0_ADVISORY.md`.
+
+**Why the build run is stopped (2026-12-07).** EDEN completion is **not** verified: there is no
+packaged Windows application, no Gate B, C or D, no uncut captures and no measured streaming
+performance, and Gate A has one open defect (below). The run is stopped at an owner-set limit.
+The owner asked to "stop advancing engine stages" for this sprint and to keep this work as a
+separate reference, so none of the remaining EDEN work is authorised until the sprint ends
+(2026-12-08 05:33 HST) or the owner resumes EDEN. The only work authorised meanwhile, the Stage 0
+advisory, is delivered (revised in commit `4a8c208`). Its next step is Codex's hardware report,
+which is outside this session. On resume, start from "Next tasks" at the end of this file.
 
 ## Baseline snapshot (what exists and what is verified)
 
