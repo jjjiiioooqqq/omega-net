@@ -3,3 +3,4 @@ __pycache__/
 .venv/
 .pytest_cache/
 output_data/*.json
+assets/omega_ship/output/

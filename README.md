@@ -66,3 +66,6 @@ main('/absolute/path/to/output_data/scene_manifest.json')
 - DepthAnything v2 torch wrapper with calibrated camera model.
 - Structured manufacturability/control constraints in symbolic core.
 - CFD/FEA external solver adapters with provenance capture.
+
+## Assets
+- `assets/omega_ship/`: procedural Blender build of the Omega-class capital ship, with FBX exports, textures and an Unreal Engine 5 import script. See [its README](assets/omega_ship/README.md).

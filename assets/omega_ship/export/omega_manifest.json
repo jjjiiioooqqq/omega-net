@@ -1,0 +1,380 @@
+{
+  "generator": "build_omega_ship.py",
+  "units": "metres (FBX/GLB); design units x scale",
+  "scale": 4.0,
+  "axes": "+X bow (forward), +Z up, +Y port (Blender); Unreal: x, -y, z in cm",
+  "meshes": {
+    "SM_OmegaShip_Hull": {
+      "vertices": 73215,
+      "triangles": 136692,
+      "materials": [
+        "Metal_Dark",
+        "Metal_Mid",
+        "Hull_White_B",
+        "Hull_Grey",
+        "Hull_White_A",
+        "Hull_White_C",
+        "Hull_Red",
+        "Metal_Light",
+        "Paint_White",
+        "Paint_Red",
+        "Paint_Yellow",
+        "Paint_Black",
+        "Light_Cyan",
+        "Core_Rings",
+        "Core_Rod",
+        "Engine_Metal",
+        "Light_Orange",
+        "Window_Cool",
+        "Window_Warm"
+      ]
+    },
+    "SM_OmegaShip_Glass": {
+      "vertices": 1152,
+      "triangles": 2304,
+      "materials": [
+        "Core_Glass"
+      ]
+    }
+  },
+  "uv_tile_metres": 32.0,
+  "materials": {
+    "Hull_White_A": {
+      "kind": "pbr",
+      "color": [
+        0.43,
+        0.42,
+        0.4
+      ],
+      "metal": 0.0,
+      "nrm": 1.0
+    },
+    "Hull_White_B": {
+      "kind": "pbr",
+      "color": [
+        0.37,
+        0.362,
+        0.345
+      ],
+      "metal": 0.0,
+      "nrm": 1.0
+    },
+    "Hull_White_C": {
+      "kind": "pbr",
+      "color": [
+        0.3,
+        0.295,
+        0.28
+      ],
+      "metal": 0.0,
+      "nrm": 1.0
+    },
+    "Hull_Grey": {
+      "kind": "pbr",
+      "color": [
+        0.17,
+        0.17,
+        0.175
+      ],
+      "metal": 0.1,
+      "nrm": 0.9
+    },
+    "Hull_Red": {
+      "kind": "pbr",
+      "color": [
+        0.22,
+        0.065,
+        0.048
+      ],
+      "metal": 0.0,
+      "nrm": 0.9
+    },
+    "Paint_White": {
+      "kind": "pbr",
+      "color": [
+        0.7,
+        0.68,
+        0.64
+      ],
+      "metal": 0.0,
+      "nrm": 0.4
+    },
+    "Paint_Red": {
+      "kind": "pbr",
+      "color": [
+        0.36,
+        0.045,
+        0.03
+      ],
+      "metal": 0.0,
+      "nrm": 0.4
+    },
+    "Paint_Yellow": {
+      "kind": "pbr",
+      "color": [
+        0.8,
+        0.5,
+        0.04
+      ],
+      "metal": 0.0,
+      "nrm": 0.4
+    },
+    "Paint_Black": {
+      "kind": "pbr",
+      "color": [
+        0.02,
+        0.02,
+        0.02
+      ],
+      "metal": 0.0,
+      "nrm": 0.4
+    },
+    "Metal_Dark": {
+      "kind": "pbr",
+      "color": [
+        0.035,
+        0.037,
+        0.04
+      ],
+      "metal": 0.75,
+      "nrm": 0.7
+    },
+    "Metal_Mid": {
+      "kind": "pbr",
+      "color": [
+        0.1,
+        0.102,
+        0.108
+      ],
+      "metal": 0.65,
+      "nrm": 0.7
+    },
+    "Metal_Light": {
+      "kind": "pbr",
+      "color": [
+        0.3,
+        0.3,
+        0.31
+      ],
+      "metal": 0.7,
+      "nrm": 0.7
+    },
+    "Engine_Metal": {
+      "kind": "pbr",
+      "color": [
+        0.16,
+        0.16,
+        0.165
+      ],
+      "metal": 0.6,
+      "nrm": 0.8
+    },
+    "Seam": {
+      "kind": "pbr",
+      "color": [
+        0.02,
+        0.02,
+        0.022
+      ],
+      "metal": 0.3,
+      "nrm": 0.3
+    },
+    "Window_Warm": {
+      "kind": "emit",
+      "color": [
+        1.0,
+        0.68,
+        0.34
+      ],
+      "strength": 4.5
+    },
+    "Window_Cool": {
+      "kind": "emit",
+      "color": [
+        0.8,
+        0.88,
+        1.0
+      ],
+      "strength": 7.0
+    },
+    "Light_Cyan": {
+      "kind": "emit",
+      "color": [
+        0.2,
+        0.7,
+        1.0
+      ],
+      "strength": 6.0
+    },
+    "Light_Orange": {
+      "kind": "emit",
+      "color": [
+        1.0,
+        0.42,
+        0.1
+      ],
+      "strength": 7.0
+    },
+    "Light_Red": {
+      "kind": "emit",
+      "color": [
+        1.0,
+        0.08,
+        0.04
+      ],
+      "strength": 20.0
+    },
+    "Core_Rod": {
+      "kind": "emit",
+      "color": [
+        0.4,
+        0.74,
+        1.0
+      ],
+      "strength": 2.6
+    },
+    "Core_Rings": {
+      "kind": "emit",
+      "color": [
+        0.1,
+        0.4,
+        1.0
+      ],
+      "strength": 1.2
+    },
+    "Engine_Glow": {
+      "kind": "emit",
+      "color": [
+        0.55,
+        0.75,
+        1.0
+      ],
+      "strength": 25.0
+    },
+    "Core_Glass": {
+      "kind": "glass",
+      "color": [
+        0.45,
+        0.68,
+        1.0
+      ],
+      "strength": 0.02,
+      "emit": [
+        0.1,
+        0.36,
+        1.0
+      ]
+    }
+  },
+  "camera": {
+    "location": [
+      142.64,
+      323.12,
+      8.68
+    ],
+    "target": [
+      16.92,
+      -5.88,
+      -10.0
+    ],
+    "forward": [
+      -0.3564528524875641,
+      -0.93281090259552,
+      -0.052963245660066605
+    ],
+    "up": [
+      -0.08337079733610153,
+      -0.02470477484166622,
+      0.9962124228477478
+    ],
+    "roll_deg": -3.96,
+    "focal_length_mm": 35.0,
+    "sensor_width_mm": 36.0,
+    "aspect": 1.7768331562167907
+  },
+  "sun_direction": [
+    -0.3194096088409424,
+    -0.3792989253997803,
+    -0.8683949112892151
+  ],
+  "planet_sun_direction": [
+    0.6925835609436035,
+    0.7090831995010376,
+    -0.13239686191082
+  ],
+  "sun_color": [
+    1.0,
+    0.91,
+    0.79
+  ],
+  "light_energy": {
+    "sun": 5.0,
+    "planet_sun": 6.0
+  },
+  "fill_lights": [
+    {
+      "name": "Fill_Camera",
+      "direction": [
+        -0.5710915923118591,
+        -0.7787612676620483,
+        -0.2595870792865753
+      ],
+      "energy": 0.18,
+      "color": [
+        0.62,
+        0.72,
+        1.0
+      ]
+    },
+    {
+      "name": "Bounce_Planet",
+      "direction": [
+        0.09759001433849335,
+        0.1951800286769867,
+        0.9759001135826111
+      ],
+      "energy": 0.12,
+      "color": [
+        0.35,
+        0.52,
+        0.95
+      ]
+    }
+  ],
+  "planet": {
+    "center": [
+      -61284.0,
+      495584.0,
+      -2755156.0
+    ],
+    "radius": 2792256.0
+  },
+  "fighters": [
+    {
+      "location": [
+        57.96,
+        -260.76,
+        -100.52
+      ],
+      "rotation_euler": [
+        0.05,
+        0.12,
+        0.25
+      ],
+      "scale": 6.4
+    },
+    {
+      "location": [
+        -51.72,
+        123.16,
+        -16.76
+      ],
+      "rotation_euler": [
+        0.0,
+        -0.05,
+        3.3
+      ],
+      "scale": 2.8800000000000003
+    }
+  ]
+}
